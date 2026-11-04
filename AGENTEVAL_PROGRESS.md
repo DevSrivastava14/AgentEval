@@ -1,6 +1,6 @@
 # AgentEval — Project Progress
 
-Tracking log for AgentEval. The scope, roadmap, and acceptance criteria come from `AGENTEVALS_PROJECT_DETAILS.md`. Day 1 records only work that was actually inspected. Later days stay unchecked until that work is done and, where it involves evaluation, inspected by the project owner.
+Tracking log for AgentEval. The scope, roadmap, and acceptance criteria come from `AGENTEVALS_PROJECT_DETAILS.md`. Day 1 and Day 2 record only work that was actually inspected. Later days stay unchecked until that work is done and, where it involves evaluation, inspected by the project owner.
 
 **Status labels**
 
@@ -38,7 +38,7 @@ The authoritative write-up in this checkout is `AGENTEVALS_PROJECT_DETAILS.md`.
 The 14 days are a development target, not a hard deadline. The schedule can extend when quality, learning, or evaluation correctness needs more time. The details file also allows contingency time, initially up to three extra days, and more if validity, reliability, testing, or understanding requires it. Those extra days are not additional features.
 
 - [x] **Day 1 — Repository Understanding and Architecture Audit** — Completed
-- [ ] **Day 2 — DeepEval and Metric Fundamentals** — Not started
+- [x] **Day 2 — DeepEval and Metric Fundamentals** — Completed
 - [ ] **Day 3 — Execution Tracing and Evidence Validation** — Not started
 - [ ] **Day 4 — Independent Baseline Evaluation** — Not started
 - [ ] **Day 5 — Evaluation Validity and Failure Analysis** — Not started
@@ -61,10 +61,10 @@ The 14 days are a development target, not a hard deadline. The schedule can exte
 
 ### Day 2 — DeepEval and Metric Fundamentals
 
-- **Status:** Not started
+- **Status:** Completed
 - **Objective:** Understand how the seven metrics actually work.
 - **Planned work:** Study the seven metrics. Understand their required inputs and evidence. Understand thresholds and judge reasoning. Distinguish single-turn and trace-based evaluation. Understand LLM-as-a-judge limitations.
-- **Deliverable:** A metric reference explaining inputs, methodology, limitations, and interpretation.
+- **Deliverable:** `DAY2_METRIC_REFERENCE.md`. It records the DeepEval class or custom implementation, constructor and threshold, required evidence, how AgentEval supplies that evidence, how the score and pass or fail are produced, whether the metric is used correctly, and the known false-pass and false-fail paths. Verified findings are separated from unresolved questions.
 
 ### Day 3 — Execution Tracing and Evidence Validation
 
@@ -167,9 +167,9 @@ Existing working components stay unless there is a clear engineering reason to c
 |---|---|---|
 | Language | Python 3.13 (`.python-version`; `pyproject.toml` requires `>=3.13`) | Existing |
 | Agent framework | LangChain 1.4.7 and LangGraph 1.2.17, through `create_agent` | Existing |
-| Agent model | Groq `openai/gpt-oss-120b` in `agent/models.py` | Existing configuration. Not called on Day 1. |
-| Evaluation framework | DeepEval 4.3.1 | Existing |
-| Evaluation model | NVIDIA `nvidia/nemotron-3-ultra-550b-a55b` in `evaluations/model.py` | Existing configuration. Not called on Day 1. |
+| Agent model | Groq `openai/gpt-oss-120b` in `agent/models.py` | Existing configuration. Not called on Day 1 or Day 2. |
+| Evaluation framework | DeepEval 4.3.1 | Existing. Day 2 read the installed source. |
+| Evaluation model | NVIDIA `nvidia/nemotron-3-ultra-550b-a55b` in `evaluations/model.py` | Existing configuration. Not called on Day 1 or Day 2. |
 | Trace collection | DeepEval `CallbackHandler` on LangChain invokes | Existing implementation. Validity is still open. |
 | Backend | Current Python modules under `agent/` and `evaluations/` | Existing, and still under review |
 | Frontend | Streamlit, if an interface is present and suitable | Planned. Day 1 found no Streamlit app. |
@@ -229,7 +229,7 @@ The intended later architecture adds deterministic checks, failure diagnosis, st
 
 These figures are the **existing recorded baseline** from Section 2 of the project details and from the previously saved combined-evaluation output. Day 1 did **not** reproduce them. They are not targets.
 
-The same pass/fail pattern is in `evaluations/.deepeval/.latest_run_full.json`, which was read and not regenerated. The details file already warns that some planning metrics reported perfect scores even though the trace had no explicit plan. Those scores must not be read as evidence of good planning until they are investigated.
+The same pass/fail pattern is in `evaluations/.deepeval/.latest_run_full.json`, which was read and not regenerated. Day 2 did not re-run it. Day 2 confirmed, from DeepEval 4.3.1 and from the reasons stored in that file, that the Plan Quality and Plan Adherence scores of 1.00 are the library's empty-plan pass, and that the Step Efficiency score of 0.00 is the missing-trace failure. Those numbers are not evidence of good planning or of inefficient steps.
 
 | Metric | Average | Passed | Failed |
 |---|---:|---:|---:|
@@ -271,7 +271,7 @@ A pytest pass does not prove the agent behaved correctly. An evaluation score do
 9. Verify the conclusions.
 10. Record the findings.
 
-Day 1 stopped after inspection and recording. Implementation and a fresh evaluation were intentionally not done.
+Day 1 and Day 2 stopped after inspection and recording. Implementation and a fresh evaluation were intentionally not done.
 
 Do not judge the whole suite from one or two goldens. Report exact case counts for the dataset that was actually inspected.
 
@@ -345,40 +345,95 @@ Recorded for this day:
 
 ---
 
-## 8. Current Project Status
+## 8. Day 2 — DeepEval and Metric Fundamentals
 
-- **Overall status:** Day 1 complete
-- **Completed days:** 1/14
-- **Current phase:** Understanding the evaluation framework and validating its methodology
-- **Next planned day:** Day 2 — DeepEval and Metric Fundamentals
-- **Day 2 status:** Not started
-- **Application changes on Day 1:** none
-- **Evaluation runs on Day 1:** none
+**Status:** Completed
 
-Do not start Day 2's implementation work, or any later build day, while the open evaluation-validity findings are still unresolved. Day 2 itself is a study of the seven metrics, which is the next step toward that validation.
+**Date:** 4 November 2026
+
+**Deliverable:** `DAY2_METRIC_REFERENCE.md`
+
+**Boundaries:** Read-only source investigation. No evaluation script was run. No API call was made to Groq, NVIDIA, or any other model provider. No application code, tests, dependencies, configuration, or the details file were modified. No commit and no push. Nothing identified on Day 2 was fixed. The recorded baseline was not reproduced.
+
+### Completed investigation
+
+- [x] Read all seven metric scripts and their DeepEval 4.3.1 implementations.
+- [x] Read `evaluations/dataset.py`, `evaluations/model.py`, and `evaluations/eval_all.py`.
+- [x] Read the LangChain callback and the trace serialization used by the iterator.
+- [x] Checked `NemotronEvalModel` against the DeepEval 4.3.1 judge interface, without calling `generate`.
+- [x] Compared the combined runner with the individual metric scripts.
+- [x] Wrote the metric reference, including verified findings and unresolved questions.
+
+### Findings
+
+These remain open. Day 2 explains them. It does not change them.
+
+1. **Two-stage evaluation, and the traced result is overwritten.** Without `--remaining-only`, `eval_all.py` measures Task Completion, Step Efficiency, Plan Quality, and Plan Adherence on the callback trace, then `deepeval.evaluate()` measures all seven metrics on new test cases that have no `_trace_dict`. `evaluate()` resets the run manager. The file that remains is stage 2.
+2. **Empty-plan false passes.** If plan extraction returns no steps, Plan Quality and Plan Adherence set the score to `1` and skip the quality or adherence judge. `1 >= 0.8`, so the case passes. The saved full run used that reason for both metrics.
+3. **Missing-trace Step Efficiency false failures.** Stage 2 has no trace. The saved Step Efficiency reasons say no execution trace was provided, and the recorded average is 0.00. That is not a measurement of the agent's steps.
+4. **Stage 2 omits tool outputs.** Tool calls copied into the second-stage test case have a name and arguments only. Argument Correctness, Tool Correctness, and Answer Correctness never see tool results. Task Completion's stage 2 path is the no-trace fallback.
+5. **Callback tool-error status bug.** `on_tool_error` marks the span errored, then `exit_current_context` is called without the exception and sets the span status back to success. `on_tool_end` does not run, so the trace's tool list omits that call, while stage 2 still records the model's tool call. The handler has no `on_chain_error`.
+6. **The refund policy is not enforced by the tools.** The 30-day rule lives in the prompt and in the metric text. `calculate_right_refund` sums matching item prices. `issue_refund_ticket` returns a success string for a schema-valid user and amount and does not store a ticket.
+7. **Nemotron matches the DeepEval path these metrics use, with gaps.** `load_model`, `generate`, `a_generate`, and `get_model_name` are implemented, and `generate` accepts a schema. DeepEval treats the class as non-native and can extract the returned schema object. The class does not call `DeepEvalBaseLLM.__init__`, leaves the capability flags unset, does not implement `batch_generate`, and does not provide log probabilities. Answer Correctness therefore uses one sampled 0–10 score divided by 10. Whether NVIDIA always returns schema-valid JSON was not executed.
+
+### Score reading for the seven metrics
+
+Thresholds in `eval_all.py`: 0.8 for six metrics, and 0.9 for Tool Correctness. A case passes when `score >= threshold` and the metric has no error. Tool Correctness in the combined runner is deterministic. The other six metrics ask Nemotron, except that the empty-plan branch never asks the second judge. The individual scripts are not the same configuration: Tool Correctness there is 0.8 and compares names only, and Answer Correctness there uses five rubric steps instead of three.
+
+### Learning checkpoint
+
+A trace metric's score belongs to the evidence that metric actually received. The saved full-run averages mix a missing trace, an empty-plan pass, and a formatted answer. They are not seven measurements of one traced execution.
+
+### Day 2 verification boundary
+
+- [x] Metric implementation and DeepEval 4.3.1 source investigation
+- [x] Metric reference written
+- [ ] Any evaluation or metric script executed
+- [ ] Any Groq, NVIDIA, or other model API call
+- [ ] Any application, test, dependency, or configuration change
+- [ ] Any identified issue fixed
+- [ ] Fresh scores independently verified
 
 ---
 
-## 9. Open Issues
+## 9. Current Project Status
 
-These are identified issues, not completed tasks.
+- **Overall status:** Day 2 complete
+- **Completed days:** 2/14
+- **Current phase:** Understanding the evaluation framework and validating its methodology
+- **Next planned day:** Day 3 — Execution Tracing and Evidence Validation
+- **Day 2 status:** Completed
+- **Application changes on Day 1 and Day 2:** none
+- **Evaluation runs on Day 1 and Day 2:** none
+- **Model API calls on Day 2:** none
 
-| Issue | State | What Day 1 established |
+Do not start implementation, or any later build day, while the open evaluation-validity findings are still unresolved. Day 3 is the next study day: what the trace actually contains, and which of that evidence each metric receives.
+
+---
+
+## 10. Open Issues
+
+These are identified issues, not completed tasks. Day 2 confirmed the evaluation-validity rows and did not close any of them.
+
+| Issue | State | What inspection established |
 |---|---|---|
-| Refund policy enforcement | Open | The 30-day rule, ownership beyond a name lookup, and ticket conditions are not enforced inside `calculate_right_refund` or `issue_refund_ticket`. |
-| Duplicate metric execution | Open | Default `eval_all.py` runs four trace metrics twice, on different inputs. The persisted report is the second stage. |
-| Plan metric validity | Open | An empty extracted plan can score `1.0`. The agent has no planner that produces a plan object. The recorded baseline shows 7/7 passes for both plan metrics. |
-| Trace completeness and tool outputs | Open | Second-stage test cases omit tool outputs. The formatting call is untraced. Nested-span evidence drops timestamps and status before the plan judge sees it. |
-| Error capture and handling | Open | Schema errors become error tool messages after `on_tool_error`. Other tool exceptions escape the runner. No `on_chain_error` handler is defined. |
+| Refund policy enforcement | Open | The 30-day rule, ownership beyond a name lookup, and ticket conditions are not enforced inside `calculate_right_refund` or `issue_refund_ticket`. Day 2 confirmed the metric text grades that policy while the tools do not apply it. |
+| Two-stage evaluation and overwritten traced results | Open | Default `eval_all.py` runs Task Completion, Step Efficiency, Plan Quality, and Plan Adherence twice, on different evidence. `evaluate()` resets the run. The persisted report is the untraced stage. |
+| Empty-plan false passes | Open | An empty extracted plan scores `1.0` and skips the quality or adherence judge. The agent has no planner. The saved full run took that branch for both plan metrics (7/7). |
+| Missing-trace Step Efficiency false failures | Open | Stage 2 has no `_trace_dict`. The saved reasons say no execution trace was provided. The recorded 0.00 average is that failure, not an efficiency judgment. |
+| Missing tool outputs in stage 2 | Open | Second-stage tool calls copy name and arguments only. Argument Correctness, Tool Correctness, and Answer Correctness never see outputs. `format_answer()` runs outside the callback. Nested-span evidence also drops timestamps and status. |
+| Callback tool-error status | Open | `on_tool_error` sets an error, then exit without the exception sets span status to success. The failed call is omitted from `trace.tools_called` and can still appear in the stage 2 tool list. No `on_chain_error` handler is defined. Other tool exceptions can abort the runner. |
+| Nemotron / DeepEval interface gaps | Open | The methods these metrics call are implemented, and schema responses match the non-native extraction path. Unset base fields, unset capability flags, no `batch_generate`, no log-probability scoring, and the single `Verdicts` shape rewrite remain. Live schema compliance was not tested. |
 | Date determinism | Open | `get_today_date` uses the live clock. Goldens that depend on the 30-day window can change as the date changes. |
 | Dependency consistency | Open | `requirements.txt` omits DeepEval and pins an editable checkout path. `uv.lock` pins DeepEval 4.3.1. |
-| Evaluation reproducibility | Open | Judge cache is disabled in `eval_all.py`. `ChatGroq` rewrites a configured temperature of `0` to `1e-8`. The recorded baseline was not re-run. |
+| Evaluation reproducibility | Open | Judge cache is disabled in `eval_all.py`. `ChatGroq` rewrites a configured temperature of `0` to `1e-8`. Individual scripts differ from `eval_all.py` in async mode, thresholds, argument matching, and answer rubric. The recorded baseline was not re-run. |
+| Standalone script configuration drift | Open | The six individual metric modules do not reproduce the combined runner. Tool Correctness there ignores arguments and uses 0.8. Answer Correctness there uses five steps. Some trace scripts leave `run_async` at DeepEval's default `True`. |
 
 ---
 
-## 10. Final Acceptance Criteria
+## 11. Final Acceptance Criteria
 
-From Section 17 of the project details. None of these are satisfied by Day 1.
+From Section 17 of the project details. Day 2 documents the seven metrics. It does not check these boxes: the owner has not yet recorded an independent explanation, and no evaluation run was executed or inspected.
 
 ### Understanding
 
@@ -419,7 +474,7 @@ The portfolio bar in Section 15 also asks for a clear problem, a comprehensible 
 
 ---
 
-## 11. How to update this log
+## 12. How to update this log
 
 - Mark a day complete only after its deliverable exists and, for any evaluation, after the owner has inspected the run.
 - Record commands and scores only after they are run. Do not replace the recorded baseline table until a new full run has been inspected.
