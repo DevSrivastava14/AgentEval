@@ -1,0 +1,428 @@
+# AgentEval — Project Progress
+
+Tracking log for AgentEval. The scope, roadmap, and acceptance criteria come from `AGENTEVALS_PROJECT_DETAILS.md`. Day 1 records only work that was actually inspected. Later days stay unchecked until that work is done and, where it involves evaluation, inspected by the project owner.
+
+**Status labels**
+
+- `Completed` — the day's assigned work is done.
+- `Not started` — no work has begun.
+- `Existing` — present in the repository and identified by inspection.
+- `Planned` — named in the project details. Not implemented.
+- `Recorded baseline` — a previously saved result. Not re-run for this log.
+- `Open` — identified, and not yet fixed or independently verified.
+
+---
+
+## 1. Project Goal and Overview
+
+**Project name:** AgentEval
+
+**Category:** AI engineering, agent evaluation, and reliability engineering.
+
+**Purpose:** Turn the existing educational refund-agent evaluation project into a reproducible, inspectable, and extensible platform. The platform evaluates agent behavior, tool use, execution traces, reliability, and regressions.
+
+**Core problem:** Showing that an agent can answer and call tools does not show that it is reliable. An agent can pick the wrong tool, pass bad arguments, skip validation, violate a business rule, return a convincing wrong answer, or receive a passing score from a metric that never saw the evidence it needed.
+
+**Project identity:** AgentEval is an evaluation and reliability platform for AI agents. It combines deterministic tool validation, LLM-based evaluation, execution-trace analysis, adversarial testing, and regression tracking. It is not a refund chatbot with a score attached.
+
+**Reference agent:** The refund-support agent stays in the repository as the agent used to demonstrate the platform. The evaluation design should remain applicable to other agents later. A real payment integration is out of scope. The simulated refund system stays a controlled demonstration.
+
+**Repository:** `https://github.com/DevSrivastava14/AgentEval.git`, branch `main`.
+
+The authoritative write-up in this checkout is `AGENTEVALS_PROJECT_DETAILS.md`.
+
+---
+
+## 2. 14-Day Roadmap
+
+The 14 days are a development target, not a hard deadline. The schedule can extend when quality, learning, or evaluation correctness needs more time. The details file also allows contingency time, initially up to three extra days, and more if validity, reliability, testing, or understanding requires it. Those extra days are not additional features.
+
+- [x] **Day 1 — Repository Understanding and Architecture Audit** — Completed
+- [ ] **Day 2 — DeepEval and Metric Fundamentals** — Not started
+- [ ] **Day 3 — Execution Tracing and Evidence Validation** — Not started
+- [ ] **Day 4 — Independent Baseline Evaluation** — Not started
+- [ ] **Day 5 — Evaluation Validity and Failure Analysis** — Not started
+- [ ] **Day 6 — Dataset Expansion and Ground Truth** — Not started
+- [ ] **Day 7 — Deterministic Tool Evaluation** — Not started
+- [ ] **Day 8 — Refund Policy and Agent Reliability** — Not started
+- [ ] **Day 9 — Adversarial and Failure Testing** — Not started
+- [ ] **Day 10 — Evaluation Run Storage and History** — Not started
+- [ ] **Day 11 — Evaluation Dashboard** — Not started
+- [ ] **Day 12 — Run Comparison and Regression Detection** — Not started
+- [ ] **Day 13 — Engineering Quality and Reproducibility** — Not started
+- [ ] **Day 14 — Final Evaluation, Documentation and Demo** — Not started
+
+### Day 1 — Repository Understanding and Architecture Audit
+
+- **Status:** Completed
+- **Objective:** Understand the existing implementation completely.
+- **Planned work:** Inspect the repository structure. Trace the agent execution flow. Understand prompts, tools, data, and response formatting. Understand the agent and evaluation model configuration. Map module relationships. Identify the agent and evaluation entry points.
+- **Deliverable:** Repository architecture map and execution-flow explanation. Day 1 also completed the source investigation recorded in Section 7.
+
+### Day 2 — DeepEval and Metric Fundamentals
+
+- **Status:** Not started
+- **Objective:** Understand how the seven metrics actually work.
+- **Planned work:** Study the seven metrics. Understand their required inputs and evidence. Understand thresholds and judge reasoning. Distinguish single-turn and trace-based evaluation. Understand LLM-as-a-judge limitations.
+- **Deliverable:** A metric reference explaining inputs, methodology, limitations, and interpretation.
+
+### Day 3 — Execution Tracing and Evidence Validation
+
+- **Status:** Not started
+- **Objective:** Understand what the evaluation system actually observes.
+- **Planned work:** Inspect callback-based trace collection. Trace agent messages and tool calls. Understand how tool outputs are represented. Investigate missing plans and incomplete traces. Verify the evidence passed into every metric.
+- **Deliverable:** A validated trace structure and a metric-evidence mapping.
+
+### Day 4 — Independent Baseline Evaluation
+
+- **Status:** Not started
+- **Objective:** Establish a reliable baseline using the existing implementation.
+- **Planned work:** Execute the combined evaluation runner. Inspect all seven golden cases and all seven metrics. Compare expected and actual outputs. Inspect failed cases and tool traces. Compare results with the existing recorded baseline.
+- **Deliverable:** A baseline evaluation report with actual results and identified discrepancies.
+- **Constraint:** The project owner personally runs this evaluation.
+
+### Day 5 — Evaluation Validity and Failure Analysis
+
+- **Status:** Not started
+- **Objective:** Determine whether the evaluator's scores are trustworthy.
+- **Planned work:** Investigate suspicious perfect scores. Examine metrics that receive incomplete evidence. Review Argument Correctness and Tool Correctness. Inspect judge explanations. Identify evaluator limitations. Create controlled examples of known incorrect behavior.
+- **Deliverable:** An evaluation-validity report and a prioritized correction list.
+
+### Day 6 — Dataset Expansion and Ground Truth
+
+- **Status:** Not started
+- **Objective:** Build a diverse and meaningful evaluation dataset.
+- **Planned work:** Review the existing goldens. Identify coverage gaps. Add normal, boundary, invalid-input, and mixed-outcome cases. Add tool-related and adversarial cases where appropriate. Define expected outputs and expected tool behavior. Make date-dependent tests reproducible.
+- **Deliverable:** A versioned and expanded evaluation dataset.
+- **Scope note:** The preliminary size is about 25–40 scenarios, driven by coverage rather than by hitting a count. Each case should eventually have an ID, category, input, expected business outcome, deterministic tool expectations where those exist, answer criteria, tags, and a dataset version. Expected outcomes must follow the actual refund policy. Date-sensitive cases need a controlled clock.
+
+### Day 7 — Deterministic Tool Evaluation
+
+- **Status:** Not started
+- **Objective:** Establish reliable tool-correctness checks.
+- **Planned work:** Validate tool names, arguments, and execution order. Detect missing calls and unnecessary calls. Verify tool outputs and how they are used. Add controlled evaluator-mutation tests.
+- **Deliverable:** A deterministic tool-evaluation layer with tests.
+- **Scope note:** Tool evaluation must go beyond "the expected tool name appeared." Exact expectations use deterministic assertions. A judge can supplement those checks and must not replace them.
+
+### Day 8 — Refund Policy and Agent Reliability
+
+- **Status:** Not started
+- **Objective:** Strengthen the reference agent's business-rule enforcement.
+- **Planned work:** Review refund eligibility. Validate the user and purchase ownership. Validate purchase dates and boundaries. Validate refund amounts. Prevent invalid ticket issuance. Handle partial refunds and mixed eligibility. Add unit and integration tests.
+- **Deliverable:** A more reliable reference refund agent.
+- **Scope note:** Important refund rules must be enforced by application or tool logic. The agent must be unable to issue an invalid refund solely because the model reasoned incorrectly.
+
+### Day 9 — Adversarial and Failure Testing
+
+- **Status:** Not started
+- **Objective:** Evaluate behavior under difficult conditions.
+- **Planned work:** Prompt injection and policy-bypass attempts. Conflicting instructions. Unauthorized customer requests. Missing or malformed information. Tool failures and malformed tool outputs. Recovery behavior. Confirm that failures appear in traces.
+- **Deliverable:** An adversarial and failure-evaluation suite.
+
+### Day 10 — Evaluation Run Storage and History
+
+- **Status:** Not started
+- **Objective:** Make evaluation results reproducible and inspectable.
+- **Planned work:** Define an evaluation-run schema. Record model and dataset versions. Store aggregate and individual results. Preserve relevant traces. Store errors and evaluation metadata. Choose a lightweight persistence mechanism only if history needs it.
+- **Deliverable:** Reproducible evaluation-run artifacts and history.
+- **Scope note:** A run should be able to record its ID, time, agent model and provider, evaluation model and provider, prompt version, dataset version, configuration, thresholds, per-case and aggregate results, failures, traces, duration, and relevant errors. SQLite or structured JSON are acceptable if persistence is needed. A database is not added for appearance. Agent and evaluator models stay independently configurable, and a comparison must not silently change either model.
+
+### Day 11 — Evaluation Dashboard
+
+- **Status:** Not started
+- **Objective:** Make results understandable through the interface.
+- **Planned work:** Improve the existing interface. Add a metric overview, individual case inspection, expected versus actual behavior, trace information, and failure explanations. Keep the design focused and professional.
+- **Deliverable:** A functional evaluation dashboard.
+- **Scope note:** Inspect the existing interface before extending or replacing it. Do not rewrite a frontend unless the current one makes the required views impractical. Day 1 did not find a Streamlit application in this repository.
+
+### Day 12 — Run Comparison and Regression Detection
+
+- **Status:** Not started
+- **Objective:** Compare agent versions and identify regressions.
+- **Planned work:** Compare evaluation runs. Display metric changes. Detect newly failing cases and cases that now pass. Highlight regressions. Inspect case-level differences.
+- **Deliverable:** Run comparison and regression analysis.
+- **Scope note:** Planned comparisons are baseline, dataset coverage, tool correctness, adversarial robustness, agent improvements on a fixed dataset, and regression testing. Judge scores can vary. A small score change is not automatically an improvement.
+
+### Day 13 — Engineering Quality and Reproducibility
+
+- **Status:** Not started
+- **Objective:** Bring the implementation to a strong engineering standard.
+- **Planned work:** Unit and integration tests. Failure-path testing. Error handling. Configuration validation. Dependency review. Logging and trace review. Reproducible setup. A CI workflow where the test workflow justifies it.
+- **Deliverable:** A tested and reproducible project.
+
+### Day 14 — Final Evaluation, Documentation and Demo
+
+- **Status:** Not started
+- **Objective:** Validate the completed platform independently.
+- **Planned work:** Run the complete evaluation suite. Inspect the relevant cases. Verify controlled evaluator mutations. Review regression results. Record genuine experimental findings. Document architecture, methodology, and known limitations. Prepare a concise demonstration.
+- **Deliverable:** The completed AgentEval platform and a final engineering report.
+
+---
+
+## 3. Technology Stack
+
+Existing working components stay unless there is a clear engineering reason to change them. `Existing` means the code or dependency is in the repo. `Planned` means the details file names it and Day 1 did not find it implemented.
+
+| Area | Technology | State |
+|---|---|---|
+| Language | Python 3.13 (`.python-version`; `pyproject.toml` requires `>=3.13`) | Existing |
+| Agent framework | LangChain 1.4.7 and LangGraph 1.2.17, through `create_agent` | Existing |
+| Agent model | Groq `openai/gpt-oss-120b` in `agent/models.py` | Existing configuration. Not called on Day 1. |
+| Evaluation framework | DeepEval 4.3.1 | Existing |
+| Evaluation model | NVIDIA `nvidia/nemotron-3-ultra-550b-a55b` in `evaluations/model.py` | Existing configuration. Not called on Day 1. |
+| Trace collection | DeepEval `CallbackHandler` on LangChain invokes | Existing implementation. Validity is still open. |
+| Backend | Current Python modules under `agent/` and `evaluations/` | Existing, and still under review |
+| Frontend | Streamlit, if an interface is present and suitable | Planned. Day 1 found no Streamlit app. |
+| Testing | pytest | Planned for project tests. No project test suite is present. DeepEval's own dependencies include pytest. |
+| Environment | Python virtual environment (`.venv` is present) | Existing |
+| Version control | Git, with `origin` at `https://github.com/DevSrivastava14/AgentEval.git` | Existing. Day 1 did not commit or push. |
+| CI | GitHub Actions, only if the final test workflow justifies it | Planned. No workflow is in the tree. |
+
+`langchain-nvidia-ai-endpoints` is declared and locked. The evaluator does not import it. It calls NVIDIA through the OpenAI-compatible client in `evaluations/model.py`.
+
+`requirements.txt` and `pyproject.toml` / `uv.lock` are not the same dependency set. That difference is an open issue, not a resolved pin.
+
+### Explicitly out of scope
+
+Kubernetes, microservices, Kafka, Redis, distributed evaluation clusters, vector databases, RAG pipelines, multi-agent orchestration, model training or fine-tuning, unnecessary enterprise authentication, real payment processing, an unnecessary frontend rewrite, and extra metrics added only to raise the metric count.
+
+---
+
+## 4. Existing Architecture and Starting Baseline
+
+Day 1 inspected this foundation. It was not changed, and the suite was not executed.
+
+### Reference agent
+
+- LangChain `create_agent` compiles a LangGraph graph with a model node and a tools node.
+- `InMemorySaver` checkpoints a thread in `agent/agent.py`.
+- `agent/prompts.py` holds the system prompt. The graph prepends it on each model call.
+- `format_answer()` makes a second Groq call and validates an `Answer` object. That call is outside the evaluation callback.
+- `run_conversation()` is the interactive loop. Its `__main__` call is commented out.
+- The console script `refund-system-evaluation-project` prints a hello line and does not start the agent.
+
+### Four tools and simulated data
+
+`agent/tools.py` uses `users_data` in `agent/data.py`.
+
+| Tool | Behavior found in source |
+|---|---|
+| `get_user_purchase_history` | Returns that user's items, or a missing-username status. |
+| `calculate_right_refund` | Sums prices for item names that exist for that user. |
+| `issue_refund_ticket` | Returns a success string containing the supplied amount. |
+| `get_today_date` | Returns `date.today().isoformat()`. |
+
+Data is an in-memory map of username to item to `{price, date}`. Dates are strings. No tool parses them. Tickets are not stored.
+
+### Evaluation surface
+
+- Seven metrics: Task Completion, Step Efficiency, Plan Quality, Plan Adherence, Argument Correctness, Tool Correctness, and Answer Correctness (`GEval`).
+- Seven golden scenarios in `evaluations/dataset.py`.
+- Custom judge: `NemotronEvalModel` in `evaluations/model.py`.
+- Callback tracing on evaluation invokes.
+- Combined runner: `evaluations/eval_all.py`.
+- Individual scripts, kept because they were useful while debugging: `task_completion.py`, `step_efficiency.py`, `plan_quality.py`, `plan_adherence.py`, `argument_correctness.py`, `tool_correctness.py`, and `answer_correctness.py`.
+
+The intended later architecture adds deterministic checks, failure diagnosis, stored runs, trace inspection, and run comparison around this agent. Module boundaries and storage stay undecided until the existing implementation has been studied. Day 1 was that study. It did not choose a new design.
+
+### Recorded baseline
+
+These figures are the **existing recorded baseline** from Section 2 of the project details and from the previously saved combined-evaluation output. Day 1 did **not** reproduce them. They are not targets.
+
+The same pass/fail pattern is in `evaluations/.deepeval/.latest_run_full.json`, which was read and not regenerated. The details file already warns that some planning metrics reported perfect scores even though the trace had no explicit plan. Those scores must not be read as evidence of good planning until they are investigated.
+
+| Metric | Average | Passed | Failed |
+|---|---:|---:|---:|
+| Task Completion | 0.66 | 4 | 3 |
+| Step Efficiency | 0.00 | 0 | 7 |
+| Plan Quality | 1.00 | 7 | 0 |
+| Plan Adherence | 1.00 | 7 | 0 |
+| Argument Correctness | 0.75 | 3 | 4 |
+| Tool Correctness | 1.00 | 7 | 0 |
+| Answer Correctness | 0.74 | 5 | 2 |
+
+---
+
+## 5. Engineering Principles and Workflow
+
+### Principles
+
+- Use deterministic evaluation when the expected behavior can be specified exactly: tool name, arguments, order, missing calls, extra calls, business rules, and required or forbidden actions.
+- Use an LLM as a judge for semantic questions: task completion, plan quality, plan adherence, answer quality, and similar judgments. The judge is not ground truth.
+- Inspect ambiguous or suspicious results: input, expected behavior, actual response, trace, and the judge's reason.
+- Validate the evaluator with controlled mutations: wrong tool, wrong argument, wrong amount, missing call, extra call, wrong order, missing validation, and wrong final answer. A passing suite does not prove the evaluator is correct.
+- Inspect the execution trace, including messages, tool calls, arguments, order, outputs, errors, and the final response.
+- Keep experiments reproducible. Record models, prompts, dataset version, and configuration. Do not change a model silently between compared runs.
+- Report failures, negative results, and limitations.
+- Do not treat missing evidence as success, and do not treat a perfect score as proof when the trace lacked the plan or other evidence the metric needed.
+
+A pytest pass does not prove the agent behaved correctly. An evaluation score does not prove the evaluator is valid. Those checks stay separate.
+
+### Mandatory workflow
+
+1. Understand the concept.
+2. Inspect the existing implementation.
+3. Define the expected behavior.
+4. Implement.
+5. Run the relevant tests.
+6. Personally execute the evaluations.
+7. Inspect expected versus actual results.
+8. Inspect traces and failures.
+9. Verify the conclusions.
+10. Record the findings.
+
+Day 1 stopped after inspection and recording. Implementation and a fresh evaluation were intentionally not done.
+
+Do not judge the whole suite from one or two goldens. Report exact case counts for the dataset that was actually inspected.
+
+---
+
+## 6. Development Rules
+
+- The project owner personally executes evaluation runs and inspects the results. A coding-agent claim is not evidence that an evaluation worked.
+- Do not inspect only one or two goldens and call the evaluation passed.
+- Keep coding-agent prompts short and focused, to conserve quota.
+- A development task usually takes two or three prompts.
+- The owner handles straightforward operations, reviews the result, and commits. The coding agent does not commit or push.
+- Do not move to the next major stage while a critical evaluation-validity issue or a critical bug is still unresolved.
+- Do not add infrastructure the current task does not need.
+- Do not invent metrics, hide failed cases, fabricate benchmark numbers, or exaggerate an improvement.
+- Do not rewrite the interface unless the current one cannot support the required inspection views.
+- Verify actual outputs rather than accepting an agent summary.
+
+---
+
+## 7. Day 1 — Repository Understanding and Architecture Audit
+
+**Status:** Completed
+
+**Date:** 4 November 2026
+
+**Deliverable:** Initial repository architecture understanding and source-code investigation completed.
+
+**Boundaries:** Inspection only. The full evaluation suite was not executed. No application code, tests, dependencies, configuration, or the details file were modified on Day 1. No commit and no push were made as part of that investigation. The findings below are not fixes. Runtime behavior and fresh scores are not independently verified.
+
+### Completed investigations
+
+- [x] Inspected repository structure, modules, configuration, and entry points.
+- [x] Traced the refund agent's execution flow.
+- [x] Identified LangChain components and the LangGraph-backed agent graph.
+- [x] Examined the four tools and simulated purchase data.
+- [x] Reviewed agent and evaluation model configuration, without reading secret values.
+- [x] Studied the seven metrics, seven golden scenarios, and `evaluations/eval_all.py`.
+- [x] Investigated callback tracing and how tool calls and outputs are represented.
+- [x] Examined previously saved DeepEval artifacts under `evaluations/.deepeval/`.
+- [x] Completed a source-level pass over the main architectural and evaluation-validity concerns.
+
+### Findings
+
+These stay open until they are investigated further, changed if a change is required, and checked.
+
+1. The 30-day refund rule is an instruction in `agent/prompts.py`. The tools do not apply it.
+2. `calculate_right_refund` checks the username and item name, then sums prices. It does not read purchase dates or decide eligibility.
+3. `issue_refund_ticket` returns a success string without checking the refund workflow or storing a ticket.
+4. The default `eval_all.py` path measures the four trace metrics inside `evals_iterator`, then measures all seven metrics again in `deepeval.evaluate`. The first stage sees the callback trace and the raw graph output. The second stage sees the formatted answer and does not receive that trace.
+5. Plan Quality and Plan Adherence can score `1.0` when no plan is extracted, and then skip the quality or adherence judgment.
+6. The test cases built for the second stage copy tool name and arguments, and omit tool outputs.
+7. Trace and error handling need further investigation. `CallbackHandler` defines no `on_chain_error`. `on_tool_error` is followed by an exit path that can mark the span successful. `format_answer()` is outside the callback.
+8. Date-sensitive scenarios use `date.today()`. Purchase dates are fixed strings. Eligibility is not computed by code.
+9. Dependency declarations differ between `requirements.txt` and `pyproject.toml` / `uv.lock`.
+
+### Learning checkpoint
+
+Recorded for this day:
+
+- LangChain supplies the agent, model, message, and tool interfaces. LangGraph is the graph runtime `create_agent` compiles: model node, tools node, and checkpointed state.
+- Running the trace metrics twice on different evidence can publish a score that does not belong to the traced run. The saved full-run file corresponds to the second, untraced stage.
+- A business rule that must hold, such as the 30-day window, has to be enforced by tool or application logic. A system prompt can ask the model to follow it and cannot guarantee that a tool call did.
+
+### Day 1 verification boundary
+
+- [x] Architecture and source investigation
+- [ ] Full evaluation suite executed
+- [ ] Fresh scores independently verified
+- [ ] Any identified issue fixed
+
+---
+
+## 8. Current Project Status
+
+- **Overall status:** Day 1 complete
+- **Completed days:** 1/14
+- **Current phase:** Understanding the evaluation framework and validating its methodology
+- **Next planned day:** Day 2 — DeepEval and Metric Fundamentals
+- **Day 2 status:** Not started
+- **Application changes on Day 1:** none
+- **Evaluation runs on Day 1:** none
+
+Do not start Day 2's implementation work, or any later build day, while the open evaluation-validity findings are still unresolved. Day 2 itself is a study of the seven metrics, which is the next step toward that validation.
+
+---
+
+## 9. Open Issues
+
+These are identified issues, not completed tasks.
+
+| Issue | State | What Day 1 established |
+|---|---|---|
+| Refund policy enforcement | Open | The 30-day rule, ownership beyond a name lookup, and ticket conditions are not enforced inside `calculate_right_refund` or `issue_refund_ticket`. |
+| Duplicate metric execution | Open | Default `eval_all.py` runs four trace metrics twice, on different inputs. The persisted report is the second stage. |
+| Plan metric validity | Open | An empty extracted plan can score `1.0`. The agent has no planner that produces a plan object. The recorded baseline shows 7/7 passes for both plan metrics. |
+| Trace completeness and tool outputs | Open | Second-stage test cases omit tool outputs. The formatting call is untraced. Nested-span evidence drops timestamps and status before the plan judge sees it. |
+| Error capture and handling | Open | Schema errors become error tool messages after `on_tool_error`. Other tool exceptions escape the runner. No `on_chain_error` handler is defined. |
+| Date determinism | Open | `get_today_date` uses the live clock. Goldens that depend on the 30-day window can change as the date changes. |
+| Dependency consistency | Open | `requirements.txt` omits DeepEval and pins an editable checkout path. `uv.lock` pins DeepEval 4.3.1. |
+| Evaluation reproducibility | Open | Judge cache is disabled in `eval_all.py`. `ChatGroq` rewrites a configured temperature of `0` to `1e-8`. The recorded baseline was not re-run. |
+
+---
+
+## 10. Final Acceptance Criteria
+
+From Section 17 of the project details. None of these are satisfied by Day 1.
+
+### Understanding
+
+- [ ] The owner can explain the agent architecture.
+- [ ] The owner understands all seven original metrics.
+- [ ] The owner understands trace collection.
+- [ ] The owner can distinguish deterministic checks from LLM-based evaluation.
+- [ ] The owner can independently execute and interpret evaluation runs.
+
+### Evaluation quality
+
+- [ ] Dataset coverage is meaningful and documented.
+- [ ] Tool arguments and execution order are validated.
+- [ ] Missing and unnecessary calls are detected.
+- [ ] Evaluator mutations are detected.
+- [ ] Adversarial and failure cases are tested.
+- [ ] Incomplete evidence cannot silently produce a misleading success.
+
+### Platform
+
+- [ ] Individual evaluation cases are inspectable.
+- [ ] Traces are inspectable.
+- [ ] Failures can be diagnosed.
+- [ ] Evaluation runs can be compared.
+- [ ] Regressions can be identified.
+- [ ] Results are stored with enough metadata to reproduce a run meaningfully.
+
+### Engineering quality
+
+- [ ] Automated tests cover important behavior.
+- [ ] Failure paths are tested.
+- [ ] Setup is reproducible.
+- [ ] Documentation is accurate.
+- [ ] Known limitations are stated.
+- [ ] Final evaluation results are genuine and independently inspected.
+
+The portfolio bar in Section 15 also asks for a clear problem, a comprehensible architecture, reproducible setup, meaningful tests, a versioned dataset, a validated methodology, both deterministic and LLM evaluation, trace inspection, run comparison, actual experimental results, honest limitations, observability, a usable dashboard, clear documentation, and a short demonstration if practical. No fabricated benchmarks.
+
+---
+
+## 11. How to update this log
+
+- Mark a day complete only after its deliverable exists and, for any evaluation, after the owner has inspected the run.
+- Record commands and scores only after they are run. Do not replace the recorded baseline table until a new full run has been inspected.
+- Leave an open issue open until the change and the check are both recorded.
+- Keep `Planned`, `Existing`, `Inspected`, and `Independently verified` distinct.
+- Do not add a development day or a feature that is not in `AGENTEVALS_PROJECT_DETAILS.md`.
