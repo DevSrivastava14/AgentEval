@@ -9,3 +9,13 @@ wheels/
 # Virtual environments
 .venv
 .env
+
+# Generated DeepEval directories. Files already tracked under
+# evaluations/.deepeval/ stay tracked; this keeps new snapshots untracked.
+.deepeval/
+
+# Local preservation copy of the Day 4 Stage 1 artifact
+stage1_preserved/
+
+# Generated recovery caches, reports, and later judge artifacts
+recovery/

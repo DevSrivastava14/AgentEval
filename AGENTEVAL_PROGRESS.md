@@ -1,6 +1,6 @@
 # AgentEval — Project Progress
 
-Tracking log for AgentEval. The scope, roadmap, and acceptance criteria come from `AGENTEVALS_PROJECT_DETAILS.md`. Days 1 through 4 record only work that was actually inspected. Later days stay unchecked until that work is done and, where it involves evaluation, inspected by the project owner.
+Tracking log for AgentEval. The scope, roadmap, and acceptance criteria come from `AGENTEVALS_PROJECT_DETAILS.md`. Days 1 through 5 record only work that was actually inspected. Later days stay unchecked until that work is done and, where it involves evaluation, inspected by the project owner.
 
 **Status labels**
 
@@ -41,7 +41,7 @@ The 14 days are a development target, not a hard deadline. The schedule can exte
 - [x] **Day 2 — DeepEval and Metric Fundamentals** — Completed
 - [x] **Day 3 — Execution Tracing and Evidence Validation** — Completed
 - [x] **Day 4 — Independent Baseline Evaluation** — Completed
-- [ ] **Day 5 — Evaluation Validity and Failure Analysis** — Not started
+- [x] **Day 5 — Evaluation Validity and Failure Analysis** — Completed
 - [ ] **Day 6 — Dataset Expansion and Ground Truth** — Not started
 - [ ] **Day 7 — Deterministic Tool Evaluation** — Not started
 - [ ] **Day 8 — Refund Policy and Agent Reliability** — Not started
@@ -82,10 +82,10 @@ The 14 days are a development target, not a hard deadline. The schedule can exte
 
 ### Day 5 — Evaluation Validity and Failure Analysis
 
-- **Status:** Not started
+- **Status:** Completed
 - **Objective:** Determine whether the evaluator's scores are trustworthy.
 - **Planned work:** Investigate suspicious perfect scores. Examine metrics that receive incomplete evidence. Review Argument Correctness and Tool Correctness. Inspect judge explanations. Identify evaluator limitations. Create controlled examples of known incorrect behavior.
-- **Deliverable:** An evaluation-validity report and a prioritized correction list.
+- **Deliverable:** `DAY5_EVALUATION_VALIDITY_REPORT.md`, with the controlled tests, seven-case analysis, and remediation plan beside it. The owner inspected the Case 5 live verdicts. No metric or golden was changed. The write-up is in Section 11.
 
 ### Day 6 — Dataset Expansion and Ground Truth
 
@@ -270,7 +270,7 @@ A pytest pass does not prove the agent behaved correctly. An evaluation score do
 9. Verify the conclusions.
 10. Record the findings.
 
-Days 1 through 3 stopped after inspection and recording. Day 4 is the first owner-executed baseline of the existing runner. It did not change `evaluations/eval_all.py`.
+Days 1 through 3 stopped after inspection and recording. Day 4 is the first owner-executed baseline of the existing runner. It did not change `evaluations/eval_all.py`. Day 5 inspected that baseline and did not implement the corrections.
 
 Do not judge the whole suite from one or two goldens. Report exact case counts for the dataset that was actually inspected.
 
@@ -478,51 +478,92 @@ These are observations from the inspected run, not conclusions.
 - Some Argument Correctness reasons say a required parameter was missing even though the saved tool calls record arguments. That needs investigation.
 - Tool Correctness reasons say no available tools were provided for tool selection, so that part of the metric did not judge the tool set.
 
+Day 5 investigated these four observations. The conclusions are in Section 11 and in `DAY5_EVALUATION_VALIDITY_REPORT.md`. The observations above stay as the Day 4 record.
+
 ---
 
-## 11. Current Project Status
+## 11. Day 5 — Evaluation Validity and Failure Analysis
 
-- **Overall status:** Day 4 complete
-- **Completed days:** 4/14
-- **Current phase:** Independent baseline recorded. Evaluation validity is the next investigation.
-- **Next planned day:** Day 5 — Evaluation Validity and Failure Analysis
-- **Day 4 status:** Completed. The owner ran Stage 1, recovered Stage 2 from the saved traces, and inspected both.
+**Status:** Completed
+
+**Date:** 5 November 2026
+
+**Deliverable:** `DAY5_EVALUATION_VALIDITY_REPORT.md`
+
+**Also written:** `DAY5_CONTROLLED_TESTS.md`, `DAY5_SEVEN_CASE_FAILURE_ANALYSIS.md`, `DAY5_REMEDIATION_PLAN.md`, `evaluations/day5_controlled_tests.py`, and `evaluations/day5_case5_argument_verdicts.py`.
+
+**Boundaries:** No production metric, golden, prompt, or agent file was changed. The six local tests did not call a model. The owner ran one live Argument Correctness measurement on saved Case 5. That run did not execute the refund agent. The Stage 1 SHA-256 was unchanged: `df0579a6fe4a7b9451646f70cd69feba13be9e890dab4393966e2c0536606568`.
+
+### Completed tasks
+
+- [x] Read-only audit of Argument Correctness and Tool Correctness against DeepEval 4.3.1.
+- [x] Six local no-API tests. All passed.
+- [x] Isolated Case 5 runner, then the owner's live verdict inspection.
+- [x] Seven-case comparison of goldens, saved tool outputs, and Day 4 scores.
+- [x] Prioritized remediation plan. None of it is implemented.
+- [x] Final validity report.
+
+### Findings
+
+These are recorded, not fixed.
+
+1. **Argument Correctness false failure, verified.** Case 5's `get_user_purchase_history` verdict is `yes`. `get_today_date`, stored as `{}` and rendered without parameters, is `no` with reason `No input parameter provided`. Score 0.5. Artifact: `recovery/day5/case5_argument_verdicts.json`, measured 2026-11-05T23:38:57+05:30.
+2. **Tool selection was not evaluated, verified.** The "no available tools" sentence is DeepEval's fixed fallback. The calling score is separate. A matched tool name with a different argument is described as a missing tool. Case 1's 0.875 is the $23 versus expected $30 difference.
+3. **Dataset conflicts with the saved clock, verified.** On 2026-11-04 the pen is 32 days old and the backpack is 33. Case 1's expected $30 and Case 6's expected $45 include those items. The book is exactly 30 days old. Whether that day is eligible is unresolved.
+4. **Plan averages are judge scores, verified.** 0.54 and 0.46 are not the empty-plan shortcut. The extracted plans were not saved. Some reasons import return steps this agent does not have, and adherence penalizes correct stops.
+5. **Day 4 scores are not a validity ranking.** Task Completion can pass a trace that Answer Correctness fails, because they see different evidence. Argument-only passes do not show that a refund was valid.
+
+### Outstanding remediation
+
+Quarantine the Case 1 and Case 6 targets, record the day-30 decision, correct Case 6 only after that date is frozen, persist per-call verdicts, and separate tool calling from tool selection. The sequence is `DAY5_REMEDIATION_PLAN.md`. Day 6 is the next planned day.
+
+---
+
+## 12. Current Project Status
+
+- **Overall status:** Day 5 complete
+- **Completed days:** 5/14
+- **Current phase:** Evaluation validity recorded. Dataset and metric corrections are not implemented.
+- **Next planned day:** Day 6 — Dataset Expansion and Ground Truth
+- **Day 5 status:** Completed. The validity report, controlled tests, seven-case analysis, and remediation plan are recorded. The owner inspected the Case 5 verdicts.
 - **Application changes on Days 1–3:** none
 - **Day 4 code change:** `evaluations/recover_stage2.py` only. `evaluations/eval_all.py` was not modified.
+- **Day 5 code added:** `evaluations/day5_controlled_tests.py` and `evaluations/day5_case5_argument_verdicts.py`. Neither changes a metric or a golden.
 - **Evaluation runs on Days 1–3:** none
 - **Day 4 evaluation:** owner-executed Stage 1, then a separate Stage 2 recovery. The recovery did not execute the agent.
+- **Day 5 evaluation:** six local tests with a stub judge, and one owner-executed Argument Correctness call on saved Case 5. The refund agent was not run.
 - **Agent execution on Day 3:** none
 - **Model API calls on Days 2 and 3:** none
 
-The open evaluation-validity findings stay open. Day 5 investigates them. Do not treat the Day 4 scores as proof that the metrics or the dataset are valid.
+The Day 5 findings stay open because no correction has been implemented. Do not treat the Day 4 scores as proof that the metrics or the dataset are valid.
 
 ---
 
-## 12. Open Issues
+## 13. Open Issues
 
-These are identified issues, not completed tasks. Days 2 and 3 confirmed the evaluation-validity rows. Day 4 added observations and did not close any of them.
+These are identified issues, not completed tasks. Days 2 and 3 confirmed the evaluation-validity rows. Day 4 added observations. Day 5 verified several of them and did not close any, because no correction has been implemented.
 
 | Issue | State | What inspection established |
 |---|---|---|
 | Refund policy enforcement | Open | The 30-day rule, ownership beyond a name lookup, and ticket conditions are not enforced inside `calculate_right_refund` or `issue_refund_ticket`. Day 2 confirmed the metric text grades that policy while the tools do not apply it. Day 3 confirmed a finished tool span is not evidence that the refund was allowed. |
 | Two-stage evaluation and overwritten traced results | Open | Default `eval_all.py` runs Task Completion, Step Efficiency, Plan Quality, and Plan Adherence twice, on different evidence. `evaluate()` resets the run. The persisted report is the untraced stage. Day 3 confirmed stage 1 Task Completion judges the rubric against a trace-extracted outcome and does not receive the golden expected answer. |
-| Empty-plan false passes | Open | An empty extracted plan scores `1.0` and skips the quality or adherence judge. The agent has no planner. The earlier recorded full run took that branch for both plan metrics (7/7). Day 4 Stage 1 did not repeat that 7/7 pattern. The cause was not re-diagnosed. |
+| Empty-plan false passes | Open | An empty extracted plan scores `1.0` and skips the quality or adherence judge. The agent has no planner. The earlier recorded full run took that branch for both plan metrics (7/7). Day 4 Stage 1 did not. Day 5 confirmed its plan reasons are judge scores of extracted plans, not that fixed sentence. The empty-plan path remains in DeepEval, and the extracted plans were not saved. |
 | Missing-trace Step Efficiency false failures | Open | Stage 2 has no `_trace_dict`. The saved reasons say no execution trace was provided. The recorded 0.00 average is that failure, not an efficiency judgment. |
 | Missing tool outputs in stage 2 | Open | Second-stage tool calls copy name and arguments only. Argument Correctness, Tool Correctness, and Answer Correctness never see outputs. `format_answer()` runs outside the callback. Nested-span evidence also drops timestamps and status. Day 3 confirmed the graph `ToolMessage`, including an error status, is the record stage 2 ignores. |
 | Callback tool-error status | Open | `on_tool_error` sets an error, then exit without the exception sets span status to success. The error string remains and is kept in the serialized trace. The failed call is omitted from `trace.tools_called` and can still appear in the stage 2 tool list. No `on_chain_error` handler is defined. Other tool exceptions can abort the runner. |
-| Nemotron / DeepEval interface gaps | Open | The methods these metrics call are implemented, and schema responses match the non-native extraction path. Unset base fields, unset capability flags, no `batch_generate`, no log-probability scoring, and the single `Verdicts` shape rewrite remain. Live schema compliance was not tested. |
-| Date determinism | Open | `get_today_date` uses the live clock. Goldens that depend on the 30-day window can change as the date changes. Day 4, on 4 November 2026, saw case 1's expected $30 refund and case 6's expected $45 backpack refund appear inconsistent with that clock. Day 5 has not investigated this. |
+| Nemotron / DeepEval interface gaps | Open | The methods these metrics call are implemented, and schema responses match the non-native extraction path. Unset base fields, unset capability flags, no `batch_generate`, no log-probability scoring, and the single `Verdicts` shape rewrite remain. Case 5's live Argument Correctness run returned a parseable two-verdict list. The broader interface gaps were not closed. |
+| Date determinism | Open | `get_today_date` uses the live clock. Goldens that depend on the 30-day window can change as the date changes. On the saved clock, 2026-11-04, the pen is 32 days old and the backpack is 33, so Case 1's expected $30 and Case 6's expected $45 conflict with the prompt. The book is exactly 30 days old, and that boundary is unresolved. |
 | Dependency consistency | Open | `requirements.txt` omits DeepEval and pins an editable checkout path. `uv.lock` pins DeepEval 4.3.1. |
 | Evaluation reproducibility | Open | Judge cache is disabled in `eval_all.py`. `ChatGroq` rewrites a configured temperature of `0` to `1e-8`. Individual scripts differ from `eval_all.py` in async mode, thresholds, argument matching, and answer rubric. The recorded baseline was not re-run. |
 | Standalone script configuration drift | Open | The six individual metric modules do not reproduce the combined runner. Tool Correctness there ignores arguments and uses 0.8. Answer Correctness there uses five steps. Some trace scripts leave `run_async` at DeepEval's default `True`. |
-| Argument Correctness explanations | Open | Day 4 recovery reasons describe a missing required parameter on some cases whose saved tool calls include arguments. Not yet investigated. |
-| Tool selection evidence | Open | Day 4 Tool Correctness reasons say no available tools were provided, so tool selection was not judged. Not yet investigated. |
+| Argument Correctness explanations | Open | Day 5 verified the failure on saved Case 5. `get_today_date` has no arguments, DeepEval's repr omits `{}`, and the verdict is `no` with reason `No input parameter provided`. The summary does not name the tool. Cases 1, 2, and 6 fit the same score pattern. Their verdict lists were not saved. Not fixed. |
+| Tool selection evidence | Open | Day 5 verified that the "no available tools" sentence is a fixed fallback, not a selection judgment. A matched tool name with different arguments is described as missing. `available_tools` is still unset. Not fixed. |
 
 ---
 
-## 13. Final Acceptance Criteria
+## 14. Final Acceptance Criteria
 
-From Section 17 of the project details. Days 2 and 3 document the metrics and the trace. Day 4 records one inspected baseline. These boxes stay open because the owner has not yet recorded an independent explanation of the whole system.
+From Section 17 of the project details. Days 2 and 3 document the metrics and the trace. Day 4 records one inspected baseline. Day 5 records why that baseline is not yet a validity ranking. These boxes stay open because the owner has not yet recorded an independent explanation of the whole system, and no Day 5 correction has been implemented.
 
 ### Understanding
 
@@ -563,7 +604,7 @@ The portfolio bar in Section 15 also asks for a clear problem, a comprehensible 
 
 ---
 
-## 14. How to update this log
+## 15. How to update this log
 
 - Mark a day complete only after its deliverable exists and, for any evaluation, after the owner has inspected the run.
 - Record commands and scores only after they are run. The earlier recorded baseline in Section 4 stays in place. The inspected Day 4 baseline is recorded separately because Stage 2 was recovered from saved traces and is not one uninterrupted seven-metric file.
