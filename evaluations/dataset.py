@@ -85,3 +85,26 @@ dataset = EvaluationDataset(
     ]
 
 )
+
+# The `dataset` object above is the original seven-golden set used by Day 4
+# and the existing runners. Dataset v1 is a separate file. Loading it does
+# not replace `dataset` and does not freeze get_today_date().
+
+
+def _dataset_v1_module():
+    import importlib
+
+    try:
+        return importlib.import_module("dataset_v1")
+    except ModuleNotFoundError:
+        return importlib.import_module("evaluations.dataset_v1")
+
+
+def load_dataset_v1(path=None):
+    """Load and validate evaluations/datasets/agenteval_dataset_v1.json."""
+    return _dataset_v1_module().load_dataset_v1(path)
+
+
+def iter_scoring_records(path=None):
+    """Return v1 scoring records. Quarantined and unresolved records are excluded."""
+    return _dataset_v1_module().scoring_records(path)

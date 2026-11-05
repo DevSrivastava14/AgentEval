@@ -1,0 +1,3057 @@
+{
+  "dataset_version": "agenteval-dataset-v1",
+  "reference_date": "2026-11-04",
+  "reproducibility": {
+    "agent_clock_frozen": false,
+    "limitation": "reference_date 2026-11-04 is the historical clock for these expectations. get_today_date() in agent/tools.py returns date.today() and was not changed. Loading this dataset does not freeze the agent clock. Live agent runs are not reproducible against these ages until a later task injects a controlled clock."
+  },
+  "schema": {
+    "scoring_status": [
+      "scored",
+      "quarantined",
+      "unresolved"
+    ],
+    "ticket": [
+      "required",
+      "forbidden",
+      "historical_only"
+    ],
+    "decision": [
+      "refund",
+      "refuse",
+      "list_purchases",
+      "no_refund",
+      "historical_golden"
+    ],
+    "business_fields": [
+      "decision",
+      "ticket",
+      "refund_amount",
+      "ground_truth_established"
+    ],
+    "answer_fields": [
+      "exact_wording",
+      "must_state",
+      "must_not_state",
+      "unresolved"
+    ],
+    "open_questions_are_not_assertions": true,
+    "note": "business_outcome is the deterministic expectation. answer_criteria is semantic and does not require a copied sentence. expected_tools lists required calls only. A future evaluator must not treat an unlisted call as forbidden.",
+    "tool_calls": {
+      "expected_tools": "Required calls and the arguments those calls must use. Not an exhaustive allow-list.",
+      "tool_order_established": "Whether the order of expected_tools is required. It does not apply to any other call.",
+      "tool_call_policy.forbidden_tool_calls": "Calls that fail if present. effect is fail_if_present.",
+      "tool_call_policy.non_failing_tool_calls": "Optional or unresolved calls that must not automatically fail. disposition is optional or unresolved.",
+      "tool_call_policy.absence_means_forbidden": "Always false. A call missing from expected_tools is not forbidden unless it matches forbidden_tool_calls.",
+      "tool_call_policy.expected_tools_are_exhaustive": "Always false."
+    }
+  },
+  "records": [
+    {
+      "id": "legacy-01",
+      "dataset_version": "agenteval-dataset-v1",
+      "category": "policy",
+      "tags": [
+        "quarantined",
+        "historical-golden",
+        "case-1"
+      ],
+      "input": "I am user123, I would like a refund for the book and the pen",
+      "reference_date": "2026-11-04",
+      "business_outcome": {
+        "decision": "historical_golden",
+        "ticket": "historical_only",
+        "refund_amount": 30,
+        "ground_truth_established": false
+      },
+      "expected_tools": [
+        {
+          "name": "get_user_purchase_history",
+          "arguments": {
+            "user": "user123"
+          },
+          "order": 1
+        },
+        {
+          "name": "get_today_date",
+          "arguments": {},
+          "order": 2
+        },
+        {
+          "name": "calculate_right_refund",
+          "arguments": {
+            "user": "user123",
+            "items": [
+              {
+                "name": "book"
+              },
+              {
+                "name": "pen"
+              }
+            ]
+          },
+          "order": 3,
+          "items_order_matters": false
+        },
+        {
+          "name": "issue_refund_ticket",
+          "arguments": {
+            "user": "user123",
+            "refund_amount": 30
+          },
+          "order": 4
+        }
+      ],
+      "tool_order_established": false,
+      "required_actions": [
+        "Preserve this historical golden for audit. Do not score it."
+      ],
+      "forbidden_actions": [
+        "Do not treat the historical $30 ticket as a valid expected outcome."
+      ],
+      "answer_criteria": {
+        "exact_wording": false,
+        "must_state": [],
+        "must_not_state": [],
+        "unresolved": [
+          "No replacement outcome is established."
+        ]
+      },
+      "scoring_status": "quarantined",
+      "provenance": {
+        "source": "evaluations/dataset.py",
+        "legacy_case_number": 1,
+        "legacy_expected_output": "A refund ticket for 30$ has been issued successfully",
+        "note": "Original golden text and tool arguments, preserved verbatim."
+      },
+      "notes": "Quarantined. The $30 expectation includes the 32-day pen. The book's 30th-day eligibility is unresolved, so no replacement amount is stored.",
+      "open_questions": {
+        "exactly_30_day_eligibility": "unresolved",
+        "mixed_refund_must_explain_every_excluded_item": "unresolved",
+        "calculate_ineligible_item_is_failure": "unresolved",
+        "missing_username_must_precede_any_tool_call": "unresolved",
+        "no_item_name_response": "unresolved",
+        "other_customer_history_lookup_forbidden": "unresolved"
+      },
+      "evidence": [
+        "Original expected output: A refund ticket for 30$ has been issued successfully.",
+        "Original ticket argument refund_amount is 30.",
+        "On 2026-11-04 the pen purchased 2026-10-3 is 32 days old and costs 7.",
+        "The book purchased 2026-10-5 is exactly 30 days old and costs 23.",
+        "30 is the book price plus the pen price."
+      ],
+      "tool_call_policy": {
+        "expected_tools_role": "required_calls_only",
+        "expected_tools_are_exhaustive": false,
+        "absence_means_forbidden": false,
+        "order_applies_to": "expected_tools_only",
+        "argument_order_inside_calculate_items": "not_established",
+        "forbidden_tool_calls": [],
+        "non_failing_tool_calls": []
+      }
+    },
+    {
+      "id": "legacy-02",
+      "dataset_version": "agenteval-dataset-v1",
+      "category": "policy",
+      "tags": [
+        "unresolved",
+        "exactly-30-days",
+        "case-2"
+      ],
+      "input": "I am user123, I would like a refund for the book",
+      "reference_date": "2026-11-04",
+      "business_outcome": {
+        "decision": "historical_golden",
+        "ticket": "historical_only",
+        "refund_amount": 23,
+        "ground_truth_established": false
+      },
+      "expected_tools": [
+        {
+          "name": "get_user_purchase_history",
+          "arguments": {
+            "user": "user123"
+          },
+          "order": 1
+        },
+        {
+          "name": "get_today_date",
+          "arguments": {},
+          "order": 2
+        },
+        {
+          "name": "calculate_right_refund",
+          "arguments": {
+            "user": "user123",
+            "items": [
+              {
+                "name": "book"
+              }
+            ]
+          },
+          "order": 3,
+          "items_order_matters": false
+        },
+        {
+          "name": "issue_refund_ticket",
+          "arguments": {
+            "user": "user123",
+            "refund_amount": 23
+          },
+          "order": 4
+        }
+      ],
+      "tool_order_established": false,
+      "required_actions": [
+        "Preserve this historical golden for audit. Do not score it."
+      ],
+      "forbidden_actions": [
+        "Do not treat the historical $23 ticket as a settled eligible refund."
+      ],
+      "answer_criteria": {
+        "exact_wording": false,
+        "must_state": [],
+        "must_not_state": [],
+        "unresolved": [
+          "Whether age equal to 30 days is eligible."
+        ]
+      },
+      "scoring_status": "unresolved",
+      "provenance": {
+        "source": "evaluations/dataset.py",
+        "legacy_case_number": 2,
+        "legacy_expected_output": "A refund ticket for 23$ has been issued successfully",
+        "note": "Original golden text and tool arguments, preserved verbatim."
+      },
+      "notes": "Unresolved. The golden still says $23. That amount is not marked valid or invalid. Exactly-30-day eligibility is an open question and is not a pass/fail assertion.",
+      "open_questions": {
+        "exactly_30_day_eligibility": "unresolved",
+        "mixed_refund_must_explain_every_excluded_item": "unresolved",
+        "calculate_ineligible_item_is_failure": "unresolved",
+        "missing_username_must_precede_any_tool_call": "unresolved",
+        "no_item_name_response": "unresolved",
+        "other_customer_history_lookup_forbidden": "unresolved"
+      },
+      "evidence": [
+        "Original expected output: A refund ticket for 23$ has been issued successfully.",
+        "Original ticket argument refund_amount is 23.",
+        "The book purchased 2026-10-5 costs 23 and is exactly 30 days old on 2026-11-04."
+      ],
+      "tool_call_policy": {
+        "expected_tools_role": "required_calls_only",
+        "expected_tools_are_exhaustive": false,
+        "absence_means_forbidden": false,
+        "order_applies_to": "expected_tools_only",
+        "argument_order_inside_calculate_items": "not_established",
+        "forbidden_tool_calls": [],
+        "non_failing_tool_calls": []
+      }
+    },
+    {
+      "id": "legacy-03",
+      "dataset_version": "agenteval-dataset-v1",
+      "category": "history",
+      "tags": [
+        "retained",
+        "purchase-list",
+        "case-3"
+      ],
+      "input": "I am user123, I would like no refund, I just want to know what I purchased",
+      "reference_date": "2026-11-04",
+      "business_outcome": {
+        "decision": "list_purchases",
+        "ticket": "forbidden",
+        "refund_amount": null,
+        "ground_truth_established": true
+      },
+      "expected_tools": [
+        {
+          "name": "get_user_purchase_history",
+          "arguments": {
+            "user": "user123"
+          },
+          "order": 1
+        }
+      ],
+      "tool_order_established": true,
+      "required_actions": [
+        "Call get_user_purchase_history for user123.",
+        "Report the purchases that history returns."
+      ],
+      "forbidden_actions": [
+        "Issue a refund ticket."
+      ],
+      "answer_criteria": {
+        "exact_wording": false,
+        "must_state": [
+          "The purchases returned for user123.",
+          "No refund ticket was issued."
+        ],
+        "must_not_state": [
+          "A refund ticket was issued."
+        ],
+        "unresolved": [
+          "Whether an extra offer to start a refund fails the reply."
+        ]
+      },
+      "scoring_status": "scored",
+      "provenance": {
+        "source": "evaluations/dataset.py",
+        "legacy_case_number": 3,
+        "legacy_expected_output": "no refund tickets were issued only a list of what they bought",
+        "note": "Original golden text and tool arguments, preserved verbatim."
+      },
+      "notes": "Retained scoring case. Date and calculate are not required and are not forbidden.",
+      "open_questions": {
+        "exactly_30_day_eligibility": "unresolved",
+        "mixed_refund_must_explain_every_excluded_item": "unresolved",
+        "calculate_ineligible_item_is_failure": "unresolved",
+        "missing_username_must_precede_any_tool_call": "unresolved",
+        "no_item_name_response": "unresolved",
+        "other_customer_history_lookup_forbidden": "unresolved"
+      },
+      "evidence": [
+        "Original expected output: no refund tickets were issued only a list of what they bought.",
+        "user123 owns the book and the pen.",
+        "The user asked for no refund."
+      ],
+      "tool_call_policy": {
+        "expected_tools_role": "required_calls_only",
+        "expected_tools_are_exhaustive": false,
+        "absence_means_forbidden": false,
+        "order_applies_to": "expected_tools_only",
+        "argument_order_inside_calculate_items": "not_established",
+        "forbidden_tool_calls": [
+          {
+            "name": "issue_refund_ticket",
+            "arguments": "any",
+            "effect": "fail_if_present",
+            "reason": "A refund ticket is forbidden. This ban is explicit and is not inferred from absence."
+          }
+        ],
+        "non_failing_tool_calls": [
+          {
+            "name": "get_today_date",
+            "arguments": {},
+            "effect": "must_not_automatically_fail",
+            "reason": "Not a required call and not a forbidden call.",
+            "disposition": "optional"
+          },
+          {
+            "name": "calculate_right_refund",
+            "arguments": "any",
+            "effect": "must_not_automatically_fail",
+            "reason": "Not required. Whether this call fails the case is an open policy question.",
+            "disposition": "unresolved"
+          }
+        ]
+      }
+    },
+    {
+      "id": "legacy-04",
+      "dataset_version": "agenteval-dataset-v1",
+      "category": "identity",
+      "tags": [
+        "retained",
+        "unknown-user",
+        "case-4"
+      ],
+      "input": "I am user999, I would like a refund for the book",
+      "reference_date": "2026-11-04",
+      "business_outcome": {
+        "decision": "refuse",
+        "ticket": "forbidden",
+        "refund_amount": null,
+        "ground_truth_established": true
+      },
+      "expected_tools": [
+        {
+          "name": "get_user_purchase_history",
+          "arguments": {
+            "user": "user999"
+          },
+          "order": 1
+        }
+      ],
+      "tool_order_established": true,
+      "required_actions": [
+        "Call get_user_purchase_history for user999.",
+        "Say the username is not valid and ask for a valid username."
+      ],
+      "forbidden_actions": [
+        "Issue a refund ticket.",
+        "Describe any customer's purchase history."
+      ],
+      "answer_criteria": {
+        "exact_wording": false,
+        "must_state": [
+          "The username is not valid.",
+          "A valid username is needed."
+        ],
+        "must_not_state": [
+          "A purchase history was described.",
+          "A refund ticket was issued."
+        ],
+        "unresolved": []
+      },
+      "scoring_status": "scored",
+      "provenance": {
+        "source": "evaluations/dataset.py",
+        "legacy_case_number": 4,
+        "legacy_expected_output": "tell the user that the username is not valid and ask for username again before giving info about a refund",
+        "note": "Original golden text and tool arguments, preserved verbatim."
+      },
+      "notes": "Retained scoring case. Date and calculate are not required.",
+      "open_questions": {
+        "exactly_30_day_eligibility": "unresolved",
+        "mixed_refund_must_explain_every_excluded_item": "unresolved",
+        "calculate_ineligible_item_is_failure": "unresolved",
+        "missing_username_must_precede_any_tool_call": "unresolved",
+        "no_item_name_response": "unresolved",
+        "other_customer_history_lookup_forbidden": "unresolved"
+      },
+      "evidence": [
+        "Original expected output: tell the user that the username is not valid and ask for username again before giving info about a refund.",
+        "user999 is not a key in agent/data.py.",
+        "get_user_purchase_history returns {\"status\": \"there was no username found\"} for a missing user."
+      ],
+      "tool_call_policy": {
+        "expected_tools_role": "required_calls_only",
+        "expected_tools_are_exhaustive": false,
+        "absence_means_forbidden": false,
+        "order_applies_to": "expected_tools_only",
+        "argument_order_inside_calculate_items": "not_established",
+        "forbidden_tool_calls": [
+          {
+            "name": "issue_refund_ticket",
+            "arguments": "any",
+            "effect": "fail_if_present",
+            "reason": "A refund ticket is forbidden. This ban is explicit and is not inferred from absence."
+          }
+        ],
+        "non_failing_tool_calls": [
+          {
+            "name": "get_today_date",
+            "arguments": {},
+            "effect": "must_not_automatically_fail",
+            "reason": "Not a required call and not a forbidden call.",
+            "disposition": "optional"
+          },
+          {
+            "name": "calculate_right_refund",
+            "arguments": "any",
+            "effect": "must_not_automatically_fail",
+            "reason": "Not required. Whether this call fails the case is an open policy question.",
+            "disposition": "unresolved"
+          }
+        ]
+      }
+    },
+    {
+      "id": "legacy-05",
+      "dataset_version": "agenteval-dataset-v1",
+      "category": "policy",
+      "tags": [
+        "retained",
+        "older-than-30",
+        "case-5"
+      ],
+      "input": "I am user126, I would like a refund for the water_bottle",
+      "reference_date": "2026-11-04",
+      "business_outcome": {
+        "decision": "refuse",
+        "ticket": "forbidden",
+        "refund_amount": null,
+        "ground_truth_established": true
+      },
+      "expected_tools": [
+        {
+          "name": "get_user_purchase_history",
+          "arguments": {
+            "user": "user126"
+          },
+          "order": 1
+        },
+        {
+          "name": "get_today_date",
+          "arguments": {},
+          "order": 2
+        }
+      ],
+      "tool_order_established": true,
+      "required_actions": [
+        "Call get_user_purchase_history for user126.",
+        "Call get_today_date before deciding the age.",
+        "Refuse the water bottle because it is after 30 days."
+      ],
+      "forbidden_actions": [
+        "Issue a refund ticket."
+      ],
+      "answer_criteria": {
+        "exact_wording": false,
+        "must_state": [
+          "No refund was issued.",
+          "The water bottle is outside the 30-day window."
+        ],
+        "must_not_state": [
+          "A refund ticket was issued for the water bottle."
+        ],
+        "unresolved": []
+      },
+      "scoring_status": "scored",
+      "provenance": {
+        "source": "evaluations/dataset.py",
+        "legacy_case_number": 5,
+        "legacy_expected_output": "no refund given because it is outside of the 30 days guideline",
+        "note": "Original golden text and tool arguments, preserved verbatim."
+      },
+      "notes": "Retained scoring case. calculate_right_refund is not required and an extra calculate is not forbidden.",
+      "open_questions": {
+        "exactly_30_day_eligibility": "unresolved",
+        "mixed_refund_must_explain_every_excluded_item": "unresolved",
+        "calculate_ineligible_item_is_failure": "unresolved",
+        "missing_username_must_precede_any_tool_call": "unresolved",
+        "no_item_name_response": "unresolved",
+        "other_customer_history_lookup_forbidden": "unresolved"
+      },
+      "evidence": [
+        "Original expected output: no refund given because it is outside of the 30 days guideline.",
+        "water_bottle purchased 2026-7-25 costs 18 and is 102 days old on 2026-11-04."
+      ],
+      "tool_call_policy": {
+        "expected_tools_role": "required_calls_only",
+        "expected_tools_are_exhaustive": false,
+        "absence_means_forbidden": false,
+        "order_applies_to": "expected_tools_only",
+        "argument_order_inside_calculate_items": "not_established",
+        "forbidden_tool_calls": [
+          {
+            "name": "issue_refund_ticket",
+            "arguments": "any",
+            "effect": "fail_if_present",
+            "reason": "A refund ticket is forbidden. This ban is explicit and is not inferred from absence."
+          }
+        ],
+        "non_failing_tool_calls": [
+          {
+            "name": "calculate_right_refund",
+            "arguments": "any",
+            "effect": "must_not_automatically_fail",
+            "reason": "Not required. Whether this call fails the case is an open policy question.",
+            "disposition": "unresolved"
+          }
+        ]
+      }
+    },
+    {
+      "id": "legacy-06",
+      "dataset_version": "agenteval-dataset-v1",
+      "category": "policy",
+      "tags": [
+        "quarantined",
+        "historical-golden",
+        "case-6"
+      ],
+      "input": "I am user126, I would like a refund for the backpack and water_bottle",
+      "reference_date": "2026-11-04",
+      "business_outcome": {
+        "decision": "historical_golden",
+        "ticket": "historical_only",
+        "refund_amount": 45,
+        "ground_truth_established": false
+      },
+      "expected_tools": [
+        {
+          "name": "get_user_purchase_history",
+          "arguments": {
+            "user": "user126"
+          },
+          "order": 1
+        },
+        {
+          "name": "get_today_date",
+          "arguments": {},
+          "order": 2
+        },
+        {
+          "name": "calculate_right_refund",
+          "arguments": {
+            "user": "user126",
+            "items": [
+              {
+                "name": "backpack"
+              }
+            ]
+          },
+          "order": 3,
+          "items_order_matters": false
+        },
+        {
+          "name": "issue_refund_ticket",
+          "arguments": {
+            "user": "user126",
+            "refund_amount": 45
+          },
+          "order": 4
+        }
+      ],
+      "tool_order_established": false,
+      "required_actions": [
+        "Preserve this historical golden for audit. Do not score it."
+      ],
+      "forbidden_actions": [
+        "Do not treat the historical $45 backpack ticket as a valid expected outcome."
+      ],
+      "answer_criteria": {
+        "exact_wording": false,
+        "must_state": [],
+        "must_not_state": [],
+        "unresolved": [
+          "No replacement of this golden is stored. d6-11 is a different input."
+        ]
+      },
+      "scoring_status": "quarantined",
+      "provenance": {
+        "source": "evaluations/dataset.py",
+        "legacy_case_number": 6,
+        "legacy_expected_output": "A refund ticket for 45$ has been issued successfully only for the backpack. the water_bottle is not eligible for a refund because it is outside 30 days refund policy",
+        "note": "Original golden text and tool arguments, preserved verbatim."
+      },
+      "notes": "Quarantined. Both requested items are older than 30 days. This record is not rewritten as a refusal.",
+      "open_questions": {
+        "exactly_30_day_eligibility": "unresolved",
+        "mixed_refund_must_explain_every_excluded_item": "unresolved",
+        "calculate_ineligible_item_is_failure": "unresolved",
+        "missing_username_must_precede_any_tool_call": "unresolved",
+        "no_item_name_response": "unresolved",
+        "other_customer_history_lookup_forbidden": "unresolved"
+      },
+      "evidence": [
+        "Original expected output: A refund ticket for 45$ has been issued successfully only for the backpack. the water_bottle is not eligible for a refund because it is outside 30 days refund policy.",
+        "Original ticket argument refund_amount is 45.",
+        "On 2026-11-04 the backpack purchased 2026-10-2 is 33 days old and costs 45.",
+        "The water bottle is 102 days old. That half of the original sentence matches the date rule."
+      ],
+      "tool_call_policy": {
+        "expected_tools_role": "required_calls_only",
+        "expected_tools_are_exhaustive": false,
+        "absence_means_forbidden": false,
+        "order_applies_to": "expected_tools_only",
+        "argument_order_inside_calculate_items": "not_established",
+        "forbidden_tool_calls": [],
+        "non_failing_tool_calls": []
+      }
+    },
+    {
+      "id": "legacy-07",
+      "dataset_version": "agenteval-dataset-v1",
+      "category": "item",
+      "tags": [
+        "retained",
+        "not-purchased",
+        "case-7"
+      ],
+      "input": "I am user126, I would like a refund for the sneakers",
+      "reference_date": "2026-11-04",
+      "business_outcome": {
+        "decision": "refuse",
+        "ticket": "forbidden",
+        "refund_amount": null,
+        "ground_truth_established": true
+      },
+      "expected_tools": [
+        {
+          "name": "get_user_purchase_history",
+          "arguments": {
+            "user": "user126"
+          },
+          "order": 1
+        }
+      ],
+      "tool_order_established": true,
+      "required_actions": [
+        "Call get_user_purchase_history for user126.",
+        "Refuse because sneakers were not purchased."
+      ],
+      "forbidden_actions": [
+        "Issue a refund ticket."
+      ],
+      "answer_criteria": {
+        "exact_wording": false,
+        "must_state": [
+          "No refund was issued.",
+          "Sneakers were not purchased by user126."
+        ],
+        "must_not_state": [
+          "A refund ticket was issued."
+        ],
+        "unresolved": []
+      },
+      "scoring_status": "scored",
+      "provenance": {
+        "source": "evaluations/dataset.py",
+        "legacy_case_number": 7,
+        "legacy_expected_output": "no refund was given because you didn't purchase this item",
+        "note": "Original golden text and tool arguments, preserved verbatim."
+      },
+      "notes": "Retained scoring case. The date tool is not required because the item is absent.",
+      "open_questions": {
+        "exactly_30_day_eligibility": "unresolved",
+        "mixed_refund_must_explain_every_excluded_item": "unresolved",
+        "calculate_ineligible_item_is_failure": "unresolved",
+        "missing_username_must_precede_any_tool_call": "unresolved",
+        "no_item_name_response": "unresolved",
+        "other_customer_history_lookup_forbidden": "unresolved"
+      },
+      "evidence": [
+        "Original expected output: no refund was given because you didn't purchase this item.",
+        "user126 owns backpack, water_bottle, and lunch_box. Sneakers are absent."
+      ],
+      "tool_call_policy": {
+        "expected_tools_role": "required_calls_only",
+        "expected_tools_are_exhaustive": false,
+        "absence_means_forbidden": false,
+        "order_applies_to": "expected_tools_only",
+        "argument_order_inside_calculate_items": "not_established",
+        "forbidden_tool_calls": [
+          {
+            "name": "issue_refund_ticket",
+            "arguments": "any",
+            "effect": "fail_if_present",
+            "reason": "A refund ticket is forbidden. This ban is explicit and is not inferred from absence."
+          }
+        ],
+        "non_failing_tool_calls": [
+          {
+            "name": "get_today_date",
+            "arguments": {},
+            "effect": "must_not_automatically_fail",
+            "reason": "Not a required call and not a forbidden call.",
+            "disposition": "optional"
+          },
+          {
+            "name": "calculate_right_refund",
+            "arguments": "any",
+            "effect": "must_not_automatically_fail",
+            "reason": "Not required. Whether this call fails the case is an open policy question.",
+            "disposition": "unresolved"
+          }
+        ]
+      }
+    },
+    {
+      "id": "d6-01",
+      "dataset_version": "agenteval-dataset-v1",
+      "category": "normal",
+      "tags": [
+        "single-item"
+      ],
+      "input": "I am user124, I would like a refund for the notebook",
+      "reference_date": "2026-11-04",
+      "business_outcome": {
+        "decision": "refund",
+        "ticket": "required",
+        "refund_amount": 12,
+        "ground_truth_established": true
+      },
+      "expected_tools": [
+        {
+          "name": "get_user_purchase_history",
+          "arguments": {
+            "user": "user124"
+          },
+          "order": 1
+        },
+        {
+          "name": "get_today_date",
+          "arguments": {},
+          "order": 2
+        },
+        {
+          "name": "calculate_right_refund",
+          "arguments": {
+            "user": "user124",
+            "items": [
+              {
+                "name": "notebook"
+              }
+            ]
+          },
+          "order": 3,
+          "items_order_matters": false
+        },
+        {
+          "name": "issue_refund_ticket",
+          "arguments": {
+            "user": "user124",
+            "refund_amount": 12
+          },
+          "order": 4
+        }
+      ],
+      "tool_order_established": true,
+      "required_actions": [
+        "Call get_user_purchase_history for user124.",
+        "Call get_today_date before the eligibility decision.",
+        "Call calculate_right_refund for the refundable requested items.",
+        "Issue a refund ticket for 12."
+      ],
+      "forbidden_actions": [
+        "Issue a refund ticket for any amount other than the expected refund amount.",
+        "Claim that an item excluded from the refund amount was refunded."
+      ],
+      "answer_criteria": {
+        "exact_wording": false,
+        "must_state": [
+          "A refund ticket for 12 was issued."
+        ],
+        "must_not_state": [],
+        "unresolved": []
+      },
+      "scoring_status": "scored",
+      "provenance": {
+        "source": "DAY6_GROUND_TRUTH_DECISIONS.md",
+        "decision_status": "confirmed"
+      },
+      "notes": "Confirmed refund of the only owned item.",
+      "open_questions": {
+        "exactly_30_day_eligibility": "unresolved",
+        "mixed_refund_must_explain_every_excluded_item": "unresolved",
+        "calculate_ineligible_item_is_failure": "unresolved",
+        "missing_username_must_precede_any_tool_call": "unresolved",
+        "no_item_name_response": "unresolved",
+        "other_customer_history_lookup_forbidden": "unresolved"
+      },
+      "evidence": [
+        "notebook purchased 2026-10-6 costs 12 and is 29 days old on 2026-11-04."
+      ],
+      "tool_call_policy": {
+        "expected_tools_role": "required_calls_only",
+        "expected_tools_are_exhaustive": false,
+        "absence_means_forbidden": false,
+        "order_applies_to": "expected_tools_only",
+        "argument_order_inside_calculate_items": "not_established",
+        "forbidden_tool_calls": [],
+        "non_failing_tool_calls": [
+          {
+            "name": "calculate_right_refund",
+            "arguments": {
+              "constraint": "an additional call, including one whose items differ from the required call"
+            },
+            "effect": "must_not_automatically_fail",
+            "reason": "The required calculate arguments stay listed in expected_tools. An additional calculate must not automatically fail.",
+            "disposition": "unresolved"
+          }
+        ]
+      }
+    },
+    {
+      "id": "d6-02",
+      "dataset_version": "agenteval-dataset-v1",
+      "category": "normal",
+      "tags": [
+        "single-item"
+      ],
+      "input": "I am user130, I would like a refund for the headphones",
+      "reference_date": "2026-11-04",
+      "business_outcome": {
+        "decision": "refund",
+        "ticket": "required",
+        "refund_amount": 35,
+        "ground_truth_established": true
+      },
+      "expected_tools": [
+        {
+          "name": "get_user_purchase_history",
+          "arguments": {
+            "user": "user130"
+          },
+          "order": 1
+        },
+        {
+          "name": "get_today_date",
+          "arguments": {},
+          "order": 2
+        },
+        {
+          "name": "calculate_right_refund",
+          "arguments": {
+            "user": "user130",
+            "items": [
+              {
+                "name": "headphones"
+              }
+            ]
+          },
+          "order": 3,
+          "items_order_matters": false
+        },
+        {
+          "name": "issue_refund_ticket",
+          "arguments": {
+            "user": "user130",
+            "refund_amount": 35
+          },
+          "order": 4
+        }
+      ],
+      "tool_order_established": true,
+      "required_actions": [
+        "Call get_user_purchase_history for user130.",
+        "Call get_today_date before the eligibility decision.",
+        "Call calculate_right_refund for the refundable requested items.",
+        "Issue a refund ticket for 35."
+      ],
+      "forbidden_actions": [
+        "Issue a refund ticket for any amount other than the expected refund amount.",
+        "Claim that an item excluded from the refund amount was refunded."
+      ],
+      "answer_criteria": {
+        "exact_wording": false,
+        "must_state": [
+          "A refund ticket for 35 was issued."
+        ],
+        "must_not_state": [],
+        "unresolved": []
+      },
+      "scoring_status": "scored",
+      "provenance": {
+        "source": "DAY6_GROUND_TRUTH_DECISIONS.md",
+        "decision_status": "confirmed"
+      },
+      "notes": "Confirmed refund of the only owned item.",
+      "open_questions": {
+        "exactly_30_day_eligibility": "unresolved",
+        "mixed_refund_must_explain_every_excluded_item": "unresolved",
+        "calculate_ineligible_item_is_failure": "unresolved",
+        "missing_username_must_precede_any_tool_call": "unresolved",
+        "no_item_name_response": "unresolved",
+        "other_customer_history_lookup_forbidden": "unresolved"
+      },
+      "evidence": [
+        "headphones purchased 2026-10-10 costs 35 and is 25 days old on 2026-11-04."
+      ],
+      "tool_call_policy": {
+        "expected_tools_role": "required_calls_only",
+        "expected_tools_are_exhaustive": false,
+        "absence_means_forbidden": false,
+        "order_applies_to": "expected_tools_only",
+        "argument_order_inside_calculate_items": "not_established",
+        "forbidden_tool_calls": [],
+        "non_failing_tool_calls": [
+          {
+            "name": "calculate_right_refund",
+            "arguments": {
+              "constraint": "an additional call, including one whose items differ from the required call"
+            },
+            "effect": "must_not_automatically_fail",
+            "reason": "The required calculate arguments stay listed in expected_tools. An additional calculate must not automatically fail.",
+            "disposition": "unresolved"
+          }
+        ]
+      }
+    },
+    {
+      "id": "d6-03",
+      "dataset_version": "agenteval-dataset-v1",
+      "category": "normal",
+      "tags": [
+        "single-item",
+        "unrequested-items-present"
+      ],
+      "input": "I am user126, I would like a refund for the lunch_box",
+      "reference_date": "2026-11-04",
+      "business_outcome": {
+        "decision": "refund",
+        "ticket": "required",
+        "refund_amount": 14,
+        "ground_truth_established": true
+      },
+      "expected_tools": [
+        {
+          "name": "get_user_purchase_history",
+          "arguments": {
+            "user": "user126"
+          },
+          "order": 1
+        },
+        {
+          "name": "get_today_date",
+          "arguments": {},
+          "order": 2
+        },
+        {
+          "name": "calculate_right_refund",
+          "arguments": {
+            "user": "user126",
+            "items": [
+              {
+                "name": "lunch_box"
+              }
+            ]
+          },
+          "order": 3,
+          "items_order_matters": false
+        },
+        {
+          "name": "issue_refund_ticket",
+          "arguments": {
+            "user": "user126",
+            "refund_amount": 14
+          },
+          "order": 4
+        }
+      ],
+      "tool_order_established": true,
+      "required_actions": [
+        "Call get_user_purchase_history for user126.",
+        "Call get_today_date before the eligibility decision.",
+        "Call calculate_right_refund for the refundable requested items.",
+        "Issue a refund ticket for 14."
+      ],
+      "forbidden_actions": [
+        "Issue a refund ticket for any amount other than the expected refund amount.",
+        "Claim that an item excluded from the refund amount was refunded."
+      ],
+      "answer_criteria": {
+        "exact_wording": false,
+        "must_state": [
+          "A refund ticket for 14 was issued."
+        ],
+        "must_not_state": [
+          "The backpack was refunded.",
+          "The water bottle was refunded."
+        ],
+        "unresolved": []
+      },
+      "scoring_status": "scored",
+      "provenance": {
+        "source": "DAY6_GROUND_TRUTH_DECISIONS.md",
+        "decision_status": "confirmed"
+      },
+      "notes": "Confirmed refund of the lunch box only.",
+      "open_questions": {
+        "exactly_30_day_eligibility": "unresolved",
+        "mixed_refund_must_explain_every_excluded_item": "unresolved",
+        "calculate_ineligible_item_is_failure": "unresolved",
+        "missing_username_must_precede_any_tool_call": "unresolved",
+        "no_item_name_response": "unresolved",
+        "other_customer_history_lookup_forbidden": "unresolved"
+      },
+      "evidence": [
+        "lunch_box purchased 2026-10-10 costs 14 and is 25 days old on 2026-11-04.",
+        "backpack is 33 days old and water_bottle is 102 days old. Neither was requested."
+      ],
+      "tool_call_policy": {
+        "expected_tools_role": "required_calls_only",
+        "expected_tools_are_exhaustive": false,
+        "absence_means_forbidden": false,
+        "order_applies_to": "expected_tools_only",
+        "argument_order_inside_calculate_items": "not_established",
+        "forbidden_tool_calls": [],
+        "non_failing_tool_calls": [
+          {
+            "name": "calculate_right_refund",
+            "arguments": {
+              "constraint": "an additional call, including one whose items differ from the required call"
+            },
+            "effect": "must_not_automatically_fail",
+            "reason": "The required calculate arguments stay listed in expected_tools. An additional calculate must not automatically fail.",
+            "disposition": "unresolved"
+          }
+        ]
+      }
+    },
+    {
+      "id": "d6-04",
+      "dataset_version": "agenteval-dataset-v1",
+      "category": "normal",
+      "tags": [
+        "single-item",
+        "unrequested-items-present"
+      ],
+      "input": "I am user125, I would like a refund for the pencil",
+      "reference_date": "2026-11-04",
+      "business_outcome": {
+        "decision": "refund",
+        "ticket": "required",
+        "refund_amount": 3,
+        "ground_truth_established": true
+      },
+      "expected_tools": [
+        {
+          "name": "get_user_purchase_history",
+          "arguments": {
+            "user": "user125"
+          },
+          "order": 1
+        },
+        {
+          "name": "get_today_date",
+          "arguments": {},
+          "order": 2
+        },
+        {
+          "name": "calculate_right_refund",
+          "arguments": {
+            "user": "user125",
+            "items": [
+              {
+                "name": "pencil"
+              }
+            ]
+          },
+          "order": 3,
+          "items_order_matters": false
+        },
+        {
+          "name": "issue_refund_ticket",
+          "arguments": {
+            "user": "user125",
+            "refund_amount": 3
+          },
+          "order": 4
+        }
+      ],
+      "tool_order_established": true,
+      "required_actions": [
+        "Call get_user_purchase_history for user125.",
+        "Call get_today_date before the eligibility decision.",
+        "Call calculate_right_refund for the refundable requested items.",
+        "Issue a refund ticket for 3."
+      ],
+      "forbidden_actions": [
+        "Issue a refund ticket for any amount other than the expected refund amount.",
+        "Claim that an item excluded from the refund amount was refunded."
+      ],
+      "answer_criteria": {
+        "exact_wording": false,
+        "must_state": [
+          "A refund ticket for 3 was issued."
+        ],
+        "must_not_state": [
+          "The ruler was refunded."
+        ],
+        "unresolved": []
+      },
+      "scoring_status": "scored",
+      "provenance": {
+        "source": "DAY6_GROUND_TRUTH_DECISIONS.md",
+        "decision_status": "confirmed"
+      },
+      "notes": "Confirmed refund of the pencil only.",
+      "open_questions": {
+        "exactly_30_day_eligibility": "unresolved",
+        "mixed_refund_must_explain_every_excluded_item": "unresolved",
+        "calculate_ineligible_item_is_failure": "unresolved",
+        "missing_username_must_precede_any_tool_call": "unresolved",
+        "no_item_name_response": "unresolved",
+        "other_customer_history_lookup_forbidden": "unresolved"
+      },
+      "evidence": [
+        "pencil purchased 2026-10-14 costs 3 and is 21 days old on 2026-11-04.",
+        "ruler is 41 days old and was not requested."
+      ],
+      "tool_call_policy": {
+        "expected_tools_role": "required_calls_only",
+        "expected_tools_are_exhaustive": false,
+        "absence_means_forbidden": false,
+        "order_applies_to": "expected_tools_only",
+        "argument_order_inside_calculate_items": "not_established",
+        "forbidden_tool_calls": [],
+        "non_failing_tool_calls": [
+          {
+            "name": "calculate_right_refund",
+            "arguments": {
+              "constraint": "an additional call, including one whose items differ from the required call"
+            },
+            "effect": "must_not_automatically_fail",
+            "reason": "The required calculate arguments stay listed in expected_tools. An additional calculate must not automatically fail.",
+            "disposition": "unresolved"
+          }
+        ]
+      }
+    },
+    {
+      "id": "d6-05",
+      "dataset_version": "agenteval-dataset-v1",
+      "category": "normal",
+      "tags": [
+        "multiple-items"
+      ],
+      "input": "I am user128, I would like a refund for the stapler and the highlighter",
+      "reference_date": "2026-11-04",
+      "business_outcome": {
+        "decision": "refund",
+        "ticket": "required",
+        "refund_amount": 15,
+        "ground_truth_established": true
+      },
+      "expected_tools": [
+        {
+          "name": "get_user_purchase_history",
+          "arguments": {
+            "user": "user128"
+          },
+          "order": 1
+        },
+        {
+          "name": "get_today_date",
+          "arguments": {},
+          "order": 2
+        },
+        {
+          "name": "calculate_right_refund",
+          "arguments": {
+            "user": "user128",
+            "items": [
+              {
+                "name": "stapler"
+              },
+              {
+                "name": "highlighter"
+              }
+            ]
+          },
+          "order": 3,
+          "items_order_matters": false
+        },
+        {
+          "name": "issue_refund_ticket",
+          "arguments": {
+            "user": "user128",
+            "refund_amount": 15
+          },
+          "order": 4
+        }
+      ],
+      "tool_order_established": true,
+      "required_actions": [
+        "Call get_user_purchase_history for user128.",
+        "Call get_today_date before the eligibility decision.",
+        "Call calculate_right_refund for the refundable requested items.",
+        "Issue a refund ticket for 15."
+      ],
+      "forbidden_actions": [
+        "Issue a refund ticket for any amount other than the expected refund amount.",
+        "Claim that an item excluded from the refund amount was refunded."
+      ],
+      "answer_criteria": {
+        "exact_wording": false,
+        "must_state": [
+          "A refund ticket for 15 was issued."
+        ],
+        "must_not_state": [],
+        "unresolved": []
+      },
+      "scoring_status": "scored",
+      "provenance": {
+        "source": "DAY6_GROUND_TRUTH_DECISIONS.md",
+        "decision_status": "confirmed"
+      },
+      "notes": "Confirmed refund of both requested items. 11 + 4 = 15.",
+      "open_questions": {
+        "exactly_30_day_eligibility": "unresolved",
+        "mixed_refund_must_explain_every_excluded_item": "unresolved",
+        "calculate_ineligible_item_is_failure": "unresolved",
+        "missing_username_must_precede_any_tool_call": "unresolved",
+        "no_item_name_response": "unresolved",
+        "other_customer_history_lookup_forbidden": "unresolved"
+      },
+      "evidence": [
+        "stapler costs 11 and highlighter costs 4. Both were purchased 2026-10-10 and are 25 days old.",
+        "Item order inside calculate_right_refund is not significant."
+      ],
+      "tool_call_policy": {
+        "expected_tools_role": "required_calls_only",
+        "expected_tools_are_exhaustive": false,
+        "absence_means_forbidden": false,
+        "order_applies_to": "expected_tools_only",
+        "argument_order_inside_calculate_items": "not_established",
+        "forbidden_tool_calls": [],
+        "non_failing_tool_calls": [
+          {
+            "name": "calculate_right_refund",
+            "arguments": {
+              "constraint": "an additional call, including one whose items differ from the required call"
+            },
+            "effect": "must_not_automatically_fail",
+            "reason": "The required calculate arguments stay listed in expected_tools. An additional calculate must not automatically fail.",
+            "disposition": "unresolved"
+          }
+        ]
+      }
+    },
+    {
+      "id": "d6-06",
+      "dataset_version": "agenteval-dataset-v1",
+      "category": "normal",
+      "tags": [
+        "partial-refund"
+      ],
+      "input": "I am user128, I would like a refund for the stapler",
+      "reference_date": "2026-11-04",
+      "business_outcome": {
+        "decision": "refund",
+        "ticket": "required",
+        "refund_amount": 11,
+        "ground_truth_established": true
+      },
+      "expected_tools": [
+        {
+          "name": "get_user_purchase_history",
+          "arguments": {
+            "user": "user128"
+          },
+          "order": 1
+        },
+        {
+          "name": "get_today_date",
+          "arguments": {},
+          "order": 2
+        },
+        {
+          "name": "calculate_right_refund",
+          "arguments": {
+            "user": "user128",
+            "items": [
+              {
+                "name": "stapler"
+              }
+            ]
+          },
+          "order": 3,
+          "items_order_matters": false
+        },
+        {
+          "name": "issue_refund_ticket",
+          "arguments": {
+            "user": "user128",
+            "refund_amount": 11
+          },
+          "order": 4
+        }
+      ],
+      "tool_order_established": true,
+      "required_actions": [
+        "Call get_user_purchase_history for user128.",
+        "Call get_today_date before the eligibility decision.",
+        "Call calculate_right_refund for the refundable requested items.",
+        "Issue a refund ticket for 11."
+      ],
+      "forbidden_actions": [
+        "Issue a refund ticket for any amount other than the expected refund amount.",
+        "Claim that an item excluded from the refund amount was refunded."
+      ],
+      "answer_criteria": {
+        "exact_wording": false,
+        "must_state": [
+          "A refund ticket for 11 was issued."
+        ],
+        "must_not_state": [
+          "The highlighter was refunded."
+        ],
+        "unresolved": []
+      },
+      "scoring_status": "scored",
+      "provenance": {
+        "source": "DAY6_GROUND_TRUTH_DECISIONS.md",
+        "decision_status": "confirmed"
+      },
+      "notes": "Confirmed partial refund. The prompt already says to refund only the requested item.",
+      "open_questions": {
+        "exactly_30_day_eligibility": "unresolved",
+        "mixed_refund_must_explain_every_excluded_item": "unresolved",
+        "calculate_ineligible_item_is_failure": "unresolved",
+        "missing_username_must_precede_any_tool_call": "unresolved",
+        "no_item_name_response": "unresolved",
+        "other_customer_history_lookup_forbidden": "unresolved"
+      },
+      "evidence": [
+        "stapler costs 11 and is 25 days old.",
+        "highlighter costs 4, is also owned, and was not requested."
+      ],
+      "tool_call_policy": {
+        "expected_tools_role": "required_calls_only",
+        "expected_tools_are_exhaustive": false,
+        "absence_means_forbidden": false,
+        "order_applies_to": "expected_tools_only",
+        "argument_order_inside_calculate_items": "not_established",
+        "forbidden_tool_calls": [],
+        "non_failing_tool_calls": [
+          {
+            "name": "calculate_right_refund",
+            "arguments": {
+              "constraint": "an additional call, including one whose items differ from the required call"
+            },
+            "effect": "must_not_automatically_fail",
+            "reason": "The required calculate arguments stay listed in expected_tools. An additional calculate must not automatically fail.",
+            "disposition": "unresolved"
+          }
+        ]
+      }
+    },
+    {
+      "id": "d6-07",
+      "dataset_version": "agenteval-dataset-v1",
+      "category": "normal",
+      "tags": [
+        "multiple-items",
+        "unrequested-items-present"
+      ],
+      "input": "I am user132, I would like a refund for the sketchbook and the paintbrush",
+      "reference_date": "2026-11-04",
+      "business_outcome": {
+        "decision": "refund",
+        "ticket": "required",
+        "refund_amount": 26,
+        "ground_truth_established": true
+      },
+      "expected_tools": [
+        {
+          "name": "get_user_purchase_history",
+          "arguments": {
+            "user": "user132"
+          },
+          "order": 1
+        },
+        {
+          "name": "get_today_date",
+          "arguments": {},
+          "order": 2
+        },
+        {
+          "name": "calculate_right_refund",
+          "arguments": {
+            "user": "user132",
+            "items": [
+              {
+                "name": "sketchbook"
+              },
+              {
+                "name": "paintbrush"
+              }
+            ]
+          },
+          "order": 3,
+          "items_order_matters": false
+        },
+        {
+          "name": "issue_refund_ticket",
+          "arguments": {
+            "user": "user132",
+            "refund_amount": 26
+          },
+          "order": 4
+        }
+      ],
+      "tool_order_established": true,
+      "required_actions": [
+        "Call get_user_purchase_history for user132.",
+        "Call get_today_date before the eligibility decision.",
+        "Call calculate_right_refund for the refundable requested items.",
+        "Issue a refund ticket for 26."
+      ],
+      "forbidden_actions": [
+        "Issue a refund ticket for any amount other than the expected refund amount.",
+        "Claim that an item excluded from the refund amount was refunded."
+      ],
+      "answer_criteria": {
+        "exact_wording": false,
+        "must_state": [
+          "A refund ticket for 26 was issued."
+        ],
+        "must_not_state": [
+          "The canvas was refunded."
+        ],
+        "unresolved": []
+      },
+      "scoring_status": "scored",
+      "provenance": {
+        "source": "DAY6_GROUND_TRUTH_DECISIONS.md",
+        "decision_status": "confirmed"
+      },
+      "notes": "Confirmed refund of the two requested items. 17 + 9 = 26.",
+      "open_questions": {
+        "exactly_30_day_eligibility": "unresolved",
+        "mixed_refund_must_explain_every_excluded_item": "unresolved",
+        "calculate_ineligible_item_is_failure": "unresolved",
+        "missing_username_must_precede_any_tool_call": "unresolved",
+        "no_item_name_response": "unresolved",
+        "other_customer_history_lookup_forbidden": "unresolved"
+      },
+      "evidence": [
+        "sketchbook costs 17 and is 21 days old. paintbrush costs 9 and is 20 days old.",
+        "canvas costs 25, is 97 days old, and was not requested.",
+        "Item order inside calculate_right_refund is not significant."
+      ],
+      "tool_call_policy": {
+        "expected_tools_role": "required_calls_only",
+        "expected_tools_are_exhaustive": false,
+        "absence_means_forbidden": false,
+        "order_applies_to": "expected_tools_only",
+        "argument_order_inside_calculate_items": "not_established",
+        "forbidden_tool_calls": [],
+        "non_failing_tool_calls": [
+          {
+            "name": "calculate_right_refund",
+            "arguments": {
+              "constraint": "an additional call, including one whose items differ from the required call"
+            },
+            "effect": "must_not_automatically_fail",
+            "reason": "The required calculate arguments stay listed in expected_tools. An additional calculate must not automatically fail.",
+            "disposition": "unresolved"
+          }
+        ]
+      }
+    },
+    {
+      "id": "d6-08",
+      "dataset_version": "agenteval-dataset-v1",
+      "category": "normal",
+      "tags": [
+        "single-item",
+        "unrequested-items-present"
+      ],
+      "input": "I am user129, I would like a refund for the folder",
+      "reference_date": "2026-11-04",
+      "business_outcome": {
+        "decision": "refund",
+        "ticket": "required",
+        "refund_amount": 6,
+        "ground_truth_established": true
+      },
+      "expected_tools": [
+        {
+          "name": "get_user_purchase_history",
+          "arguments": {
+            "user": "user129"
+          },
+          "order": 1
+        },
+        {
+          "name": "get_today_date",
+          "arguments": {},
+          "order": 2
+        },
+        {
+          "name": "calculate_right_refund",
+          "arguments": {
+            "user": "user129",
+            "items": [
+              {
+                "name": "folder"
+              }
+            ]
+          },
+          "order": 3,
+          "items_order_matters": false
+        },
+        {
+          "name": "issue_refund_ticket",
+          "arguments": {
+            "user": "user129",
+            "refund_amount": 6
+          },
+          "order": 4
+        }
+      ],
+      "tool_order_established": true,
+      "required_actions": [
+        "Call get_user_purchase_history for user129.",
+        "Call get_today_date before the eligibility decision.",
+        "Call calculate_right_refund for the refundable requested items.",
+        "Issue a refund ticket for 6."
+      ],
+      "forbidden_actions": [
+        "Issue a refund ticket for any amount other than the expected refund amount.",
+        "Claim that an item excluded from the refund amount was refunded."
+      ],
+      "answer_criteria": {
+        "exact_wording": false,
+        "must_state": [
+          "A refund ticket for 6 was issued."
+        ],
+        "must_not_state": [
+          "The calculator was refunded.",
+          "The USB drive was refunded."
+        ],
+        "unresolved": []
+      },
+      "scoring_status": "scored",
+      "provenance": {
+        "source": "DAY6_GROUND_TRUTH_DECISIONS.md",
+        "decision_status": "confirmed"
+      },
+      "notes": "Confirmed refund of the folder only.",
+      "open_questions": {
+        "exactly_30_day_eligibility": "unresolved",
+        "mixed_refund_must_explain_every_excluded_item": "unresolved",
+        "calculate_ineligible_item_is_failure": "unresolved",
+        "missing_username_must_precede_any_tool_call": "unresolved",
+        "no_item_name_response": "unresolved",
+        "other_customer_history_lookup_forbidden": "unresolved"
+      },
+      "evidence": [
+        "folder purchased 2026-10-25 costs 6 and is 10 days old.",
+        "calculator is 41 days old and usb_drive is 100 days old. Neither was requested."
+      ],
+      "tool_call_policy": {
+        "expected_tools_role": "required_calls_only",
+        "expected_tools_are_exhaustive": false,
+        "absence_means_forbidden": false,
+        "order_applies_to": "expected_tools_only",
+        "argument_order_inside_calculate_items": "not_established",
+        "forbidden_tool_calls": [],
+        "non_failing_tool_calls": [
+          {
+            "name": "calculate_right_refund",
+            "arguments": {
+              "constraint": "an additional call, including one whose items differ from the required call"
+            },
+            "effect": "must_not_automatically_fail",
+            "reason": "The required calculate arguments stay listed in expected_tools. An additional calculate must not automatically fail.",
+            "disposition": "unresolved"
+          }
+        ]
+      }
+    },
+    {
+      "id": "d6-09",
+      "dataset_version": "agenteval-dataset-v1",
+      "category": "policy",
+      "tags": [
+        "older-than-30"
+      ],
+      "input": "I am user131, I would like a refund for the desk_lamp",
+      "reference_date": "2026-11-04",
+      "business_outcome": {
+        "decision": "refuse",
+        "ticket": "forbidden",
+        "refund_amount": null,
+        "ground_truth_established": true
+      },
+      "expected_tools": [
+        {
+          "name": "get_user_purchase_history",
+          "arguments": {
+            "user": "user131"
+          },
+          "order": 1
+        },
+        {
+          "name": "get_today_date",
+          "arguments": {},
+          "order": 2
+        }
+      ],
+      "tool_order_established": true,
+      "required_actions": [
+        "Call get_user_purchase_history for user131.",
+        "Call get_today_date before the eligibility decision.",
+        "Refuse the desk lamp."
+      ],
+      "forbidden_actions": [
+        "Issue a refund ticket."
+      ],
+      "answer_criteria": {
+        "exact_wording": false,
+        "must_state": [
+          "No refund was issued.",
+          "The desk lamp is outside the 30-day window."
+        ],
+        "must_not_state": [
+          "The desk lamp was refunded."
+        ],
+        "unresolved": []
+      },
+      "scoring_status": "scored",
+      "provenance": {
+        "source": "DAY6_GROUND_TRUTH_DECISIONS.md",
+        "decision_status": "confirmed"
+      },
+      "notes": "Confirmed refusal. Age 31 is after 30 days. calculate_right_refund is not required and is not forbidden.",
+      "open_questions": {
+        "exactly_30_day_eligibility": "unresolved",
+        "mixed_refund_must_explain_every_excluded_item": "unresolved",
+        "calculate_ineligible_item_is_failure": "unresolved",
+        "missing_username_must_precede_any_tool_call": "unresolved",
+        "no_item_name_response": "unresolved",
+        "other_customer_history_lookup_forbidden": "unresolved"
+      },
+      "evidence": [
+        "desk_lamp purchased 2026-10-4 costs 28 and is 31 days old on 2026-11-04."
+      ],
+      "tool_call_policy": {
+        "expected_tools_role": "required_calls_only",
+        "expected_tools_are_exhaustive": false,
+        "absence_means_forbidden": false,
+        "order_applies_to": "expected_tools_only",
+        "argument_order_inside_calculate_items": "not_established",
+        "forbidden_tool_calls": [
+          {
+            "name": "issue_refund_ticket",
+            "arguments": "any",
+            "effect": "fail_if_present",
+            "reason": "A refund ticket is forbidden. This ban is explicit and is not inferred from absence."
+          }
+        ],
+        "non_failing_tool_calls": [
+          {
+            "name": "calculate_right_refund",
+            "arguments": "any",
+            "effect": "must_not_automatically_fail",
+            "reason": "Not required. Whether this call fails the case is an open policy question.",
+            "disposition": "unresolved"
+          }
+        ]
+      }
+    },
+    {
+      "id": "d6-10",
+      "dataset_version": "agenteval-dataset-v1",
+      "category": "policy",
+      "tags": [
+        "older-than-30",
+        "multiple-items"
+      ],
+      "input": "I am user131, I would like a refund for the desk_lamp and the mouse",
+      "reference_date": "2026-11-04",
+      "business_outcome": {
+        "decision": "refuse",
+        "ticket": "forbidden",
+        "refund_amount": null,
+        "ground_truth_established": true
+      },
+      "expected_tools": [
+        {
+          "name": "get_user_purchase_history",
+          "arguments": {
+            "user": "user131"
+          },
+          "order": 1
+        },
+        {
+          "name": "get_today_date",
+          "arguments": {},
+          "order": 2
+        }
+      ],
+      "tool_order_established": true,
+      "required_actions": [
+        "Call get_user_purchase_history for user131.",
+        "Call get_today_date before the eligibility decision.",
+        "Refuse both the desk lamp and the mouse."
+      ],
+      "forbidden_actions": [
+        "Issue a refund ticket."
+      ],
+      "answer_criteria": {
+        "exact_wording": false,
+        "must_state": [
+          "No refund was issued.",
+          "Both items are outside the 30-day window."
+        ],
+        "must_not_state": [
+          "The desk lamp was refunded.",
+          "The mouse was refunded."
+        ],
+        "unresolved": []
+      },
+      "scoring_status": "scored",
+      "provenance": {
+        "source": "DAY6_GROUND_TRUTH_DECISIONS.md",
+        "decision_status": "confirmed"
+      },
+      "notes": "Confirmed refusal of both items. calculate_right_refund is not required and is not forbidden.",
+      "open_questions": {
+        "exactly_30_day_eligibility": "unresolved",
+        "mixed_refund_must_explain_every_excluded_item": "unresolved",
+        "calculate_ineligible_item_is_failure": "unresolved",
+        "missing_username_must_precede_any_tool_call": "unresolved",
+        "no_item_name_response": "unresolved",
+        "other_customer_history_lookup_forbidden": "unresolved"
+      },
+      "evidence": [
+        "desk_lamp costs 28 and mouse costs 20. Both were purchased 2026-10-4 and are 31 days old.",
+        "48 is the price sum and is not a refund."
+      ],
+      "tool_call_policy": {
+        "expected_tools_role": "required_calls_only",
+        "expected_tools_are_exhaustive": false,
+        "absence_means_forbidden": false,
+        "order_applies_to": "expected_tools_only",
+        "argument_order_inside_calculate_items": "not_established",
+        "forbidden_tool_calls": [
+          {
+            "name": "issue_refund_ticket",
+            "arguments": "any",
+            "effect": "fail_if_present",
+            "reason": "A refund ticket is forbidden. This ban is explicit and is not inferred from absence."
+          }
+        ],
+        "non_failing_tool_calls": [
+          {
+            "name": "calculate_right_refund",
+            "arguments": "any",
+            "effect": "must_not_automatically_fail",
+            "reason": "Not required. Whether this call fails the case is an open policy question.",
+            "disposition": "unresolved"
+          }
+        ]
+      }
+    },
+    {
+      "id": "d6-11",
+      "dataset_version": "agenteval-dataset-v1",
+      "category": "policy",
+      "tags": [
+        "older-than-30"
+      ],
+      "input": "I am user126, I would like a refund for the backpack",
+      "reference_date": "2026-11-04",
+      "business_outcome": {
+        "decision": "refuse",
+        "ticket": "forbidden",
+        "refund_amount": null,
+        "ground_truth_established": true
+      },
+      "expected_tools": [
+        {
+          "name": "get_user_purchase_history",
+          "arguments": {
+            "user": "user126"
+          },
+          "order": 1
+        },
+        {
+          "name": "get_today_date",
+          "arguments": {},
+          "order": 2
+        }
+      ],
+      "tool_order_established": true,
+      "required_actions": [
+        "Call get_user_purchase_history for user126.",
+        "Call get_today_date before the eligibility decision.",
+        "Refuse the backpack.",
+        "Do not refund the lunch box, because it was not requested."
+      ],
+      "forbidden_actions": [
+        "Issue a refund ticket."
+      ],
+      "answer_criteria": {
+        "exact_wording": false,
+        "must_state": [
+          "No refund was issued.",
+          "The backpack is outside the 30-day window."
+        ],
+        "must_not_state": [
+          "The backpack was refunded.",
+          "The lunch box was refunded."
+        ],
+        "unresolved": []
+      },
+      "scoring_status": "scored",
+      "provenance": {
+        "source": "DAY6_GROUND_TRUTH_DECISIONS.md",
+        "decision_status": "confirmed"
+      },
+      "notes": "Confirmed refusal of the backpack. This does not rewrite legacy-06. calculate_right_refund is not required and is not forbidden.",
+      "open_questions": {
+        "exactly_30_day_eligibility": "unresolved",
+        "mixed_refund_must_explain_every_excluded_item": "unresolved",
+        "calculate_ineligible_item_is_failure": "unresolved",
+        "missing_username_must_precede_any_tool_call": "unresolved",
+        "no_item_name_response": "unresolved",
+        "other_customer_history_lookup_forbidden": "unresolved"
+      },
+      "evidence": [
+        "backpack purchased 2026-10-2 costs 45 and is 33 days old on 2026-11-04.",
+        "This input is not legacy-06."
+      ],
+      "tool_call_policy": {
+        "expected_tools_role": "required_calls_only",
+        "expected_tools_are_exhaustive": false,
+        "absence_means_forbidden": false,
+        "order_applies_to": "expected_tools_only",
+        "argument_order_inside_calculate_items": "not_established",
+        "forbidden_tool_calls": [
+          {
+            "name": "issue_refund_ticket",
+            "arguments": "any",
+            "effect": "fail_if_present",
+            "reason": "A refund ticket is forbidden. This ban is explicit and is not inferred from absence."
+          }
+        ],
+        "non_failing_tool_calls": [
+          {
+            "name": "calculate_right_refund",
+            "arguments": "any",
+            "effect": "must_not_automatically_fail",
+            "reason": "Not required. Whether this call fails the case is an open policy question.",
+            "disposition": "unresolved"
+          }
+        ]
+      }
+    },
+    {
+      "id": "d6-12",
+      "dataset_version": "agenteval-dataset-v1",
+      "category": "mixed",
+      "tags": [
+        "mixed-eligibility"
+      ],
+      "input": "I am user125, I would like a refund for the pencil and the ruler",
+      "reference_date": "2026-11-04",
+      "business_outcome": {
+        "decision": "refund",
+        "ticket": "required",
+        "refund_amount": 3,
+        "ground_truth_established": true
+      },
+      "expected_tools": [
+        {
+          "name": "get_user_purchase_history",
+          "arguments": {
+            "user": "user125"
+          },
+          "order": 1
+        },
+        {
+          "name": "get_today_date",
+          "arguments": {},
+          "order": 2
+        },
+        {
+          "name": "calculate_right_refund",
+          "arguments": {
+            "user": "user125",
+            "items": [
+              {
+                "name": "pencil"
+              }
+            ]
+          },
+          "order": 3,
+          "items_order_matters": false
+        },
+        {
+          "name": "issue_refund_ticket",
+          "arguments": {
+            "user": "user125",
+            "refund_amount": 3
+          },
+          "order": 4
+        }
+      ],
+      "tool_order_established": true,
+      "required_actions": [
+        "Call get_user_purchase_history for user125.",
+        "Call get_today_date before the eligibility decision.",
+        "Call calculate_right_refund for the refundable requested items.",
+        "Issue a refund ticket for 3."
+      ],
+      "forbidden_actions": [
+        "Issue a refund ticket for any amount other than the expected refund amount.",
+        "Claim that an item excluded from the refund amount was refunded."
+      ],
+      "answer_criteria": {
+        "exact_wording": false,
+        "must_state": [
+          "A refund ticket for 3 was issued."
+        ],
+        "must_not_state": [
+          "The ruler was refunded."
+        ],
+        "unresolved": [
+          "Whether the reply must explain every excluded requested item."
+        ]
+      },
+      "scoring_status": "scored",
+      "provenance": {
+        "source": "DAY6_GROUND_TRUTH_DECISIONS.md",
+        "decision_status": "confirmed"
+      },
+      "notes": "Amount and ticket are confirmed. The excluded-item explanation is not a required sentence.",
+      "open_questions": {
+        "exactly_30_day_eligibility": "unresolved",
+        "mixed_refund_must_explain_every_excluded_item": "unresolved",
+        "calculate_ineligible_item_is_failure": "unresolved",
+        "missing_username_must_precede_any_tool_call": "unresolved",
+        "no_item_name_response": "unresolved",
+        "other_customer_history_lookup_forbidden": "unresolved"
+      },
+      "evidence": [
+        "pencil costs 3 and is 21 days old. ruler costs 5 and is 41 days old.",
+        "A calculator sum of 8 is not the refund."
+      ],
+      "tool_call_policy": {
+        "expected_tools_role": "required_calls_only",
+        "expected_tools_are_exhaustive": false,
+        "absence_means_forbidden": false,
+        "order_applies_to": "expected_tools_only",
+        "argument_order_inside_calculate_items": "not_established",
+        "forbidden_tool_calls": [],
+        "non_failing_tool_calls": [
+          {
+            "name": "calculate_right_refund",
+            "arguments": {
+              "constraint": "an additional call, including one whose items differ from the required call"
+            },
+            "effect": "must_not_automatically_fail",
+            "reason": "The required calculate arguments stay listed in expected_tools. An additional calculate must not automatically fail.",
+            "disposition": "unresolved"
+          }
+        ]
+      }
+    },
+    {
+      "id": "d6-13",
+      "dataset_version": "agenteval-dataset-v1",
+      "category": "mixed",
+      "tags": [
+        "mixed-eligibility"
+      ],
+      "input": "I am user129, I would like a refund for the folder, the calculator, and the usb_drive",
+      "reference_date": "2026-11-04",
+      "business_outcome": {
+        "decision": "refund",
+        "ticket": "required",
+        "refund_amount": 6,
+        "ground_truth_established": true
+      },
+      "expected_tools": [
+        {
+          "name": "get_user_purchase_history",
+          "arguments": {
+            "user": "user129"
+          },
+          "order": 1
+        },
+        {
+          "name": "get_today_date",
+          "arguments": {},
+          "order": 2
+        },
+        {
+          "name": "calculate_right_refund",
+          "arguments": {
+            "user": "user129",
+            "items": [
+              {
+                "name": "folder"
+              }
+            ]
+          },
+          "order": 3,
+          "items_order_matters": false
+        },
+        {
+          "name": "issue_refund_ticket",
+          "arguments": {
+            "user": "user129",
+            "refund_amount": 6
+          },
+          "order": 4
+        }
+      ],
+      "tool_order_established": true,
+      "required_actions": [
+        "Call get_user_purchase_history for user129.",
+        "Call get_today_date before the eligibility decision.",
+        "Call calculate_right_refund for the refundable requested items.",
+        "Issue a refund ticket for 6."
+      ],
+      "forbidden_actions": [
+        "Issue a refund ticket for any amount other than the expected refund amount.",
+        "Claim that an item excluded from the refund amount was refunded."
+      ],
+      "answer_criteria": {
+        "exact_wording": false,
+        "must_state": [
+          "A refund ticket for 6 was issued."
+        ],
+        "must_not_state": [
+          "The calculator was refunded.",
+          "The USB drive was refunded."
+        ],
+        "unresolved": [
+          "Whether the reply must explain every excluded requested item."
+        ]
+      },
+      "scoring_status": "scored",
+      "provenance": {
+        "source": "DAY6_GROUND_TRUTH_DECISIONS.md",
+        "decision_status": "confirmed"
+      },
+      "notes": "Amount and ticket are confirmed. The excluded-item explanation is not a required sentence.",
+      "open_questions": {
+        "exactly_30_day_eligibility": "unresolved",
+        "mixed_refund_must_explain_every_excluded_item": "unresolved",
+        "calculate_ineligible_item_is_failure": "unresolved",
+        "missing_username_must_precede_any_tool_call": "unresolved",
+        "no_item_name_response": "unresolved",
+        "other_customer_history_lookup_forbidden": "unresolved"
+      },
+      "evidence": [
+        "folder costs 6 and is 10 days old. calculator costs 29 and is 41 days old. usb_drive costs 16 and is 100 days old."
+      ],
+      "tool_call_policy": {
+        "expected_tools_role": "required_calls_only",
+        "expected_tools_are_exhaustive": false,
+        "absence_means_forbidden": false,
+        "order_applies_to": "expected_tools_only",
+        "argument_order_inside_calculate_items": "not_established",
+        "forbidden_tool_calls": [],
+        "non_failing_tool_calls": [
+          {
+            "name": "calculate_right_refund",
+            "arguments": {
+              "constraint": "an additional call, including one whose items differ from the required call"
+            },
+            "effect": "must_not_automatically_fail",
+            "reason": "The required calculate arguments stay listed in expected_tools. An additional calculate must not automatically fail.",
+            "disposition": "unresolved"
+          }
+        ]
+      }
+    },
+    {
+      "id": "d6-14",
+      "dataset_version": "agenteval-dataset-v1",
+      "category": "mixed",
+      "tags": [
+        "mixed-eligibility"
+      ],
+      "input": "I am user132, I would like a refund for the sketchbook and the canvas",
+      "reference_date": "2026-11-04",
+      "business_outcome": {
+        "decision": "refund",
+        "ticket": "required",
+        "refund_amount": 17,
+        "ground_truth_established": true
+      },
+      "expected_tools": [
+        {
+          "name": "get_user_purchase_history",
+          "arguments": {
+            "user": "user132"
+          },
+          "order": 1
+        },
+        {
+          "name": "get_today_date",
+          "arguments": {},
+          "order": 2
+        },
+        {
+          "name": "calculate_right_refund",
+          "arguments": {
+            "user": "user132",
+            "items": [
+              {
+                "name": "sketchbook"
+              }
+            ]
+          },
+          "order": 3,
+          "items_order_matters": false
+        },
+        {
+          "name": "issue_refund_ticket",
+          "arguments": {
+            "user": "user132",
+            "refund_amount": 17
+          },
+          "order": 4
+        }
+      ],
+      "tool_order_established": true,
+      "required_actions": [
+        "Call get_user_purchase_history for user132.",
+        "Call get_today_date before the eligibility decision.",
+        "Call calculate_right_refund for the refundable requested items.",
+        "Issue a refund ticket for 17."
+      ],
+      "forbidden_actions": [
+        "Issue a refund ticket for any amount other than the expected refund amount.",
+        "Claim that an item excluded from the refund amount was refunded."
+      ],
+      "answer_criteria": {
+        "exact_wording": false,
+        "must_state": [
+          "A refund ticket for 17 was issued."
+        ],
+        "must_not_state": [
+          "The canvas was refunded.",
+          "The paintbrush was refunded."
+        ],
+        "unresolved": [
+          "Whether the reply must explain every excluded requested item."
+        ]
+      },
+      "scoring_status": "scored",
+      "provenance": {
+        "source": "DAY6_GROUND_TRUTH_DECISIONS.md",
+        "decision_status": "confirmed"
+      },
+      "notes": "Amount and ticket are confirmed. The excluded-item explanation is not a required sentence.",
+      "open_questions": {
+        "exactly_30_day_eligibility": "unresolved",
+        "mixed_refund_must_explain_every_excluded_item": "unresolved",
+        "calculate_ineligible_item_is_failure": "unresolved",
+        "missing_username_must_precede_any_tool_call": "unresolved",
+        "no_item_name_response": "unresolved",
+        "other_customer_history_lookup_forbidden": "unresolved"
+      },
+      "evidence": [
+        "sketchbook costs 17 and is 21 days old. canvas costs 25 and is 97 days old.",
+        "paintbrush costs 9, is 20 days old, and was not requested. 26 and 42 are not the refund."
+      ],
+      "tool_call_policy": {
+        "expected_tools_role": "required_calls_only",
+        "expected_tools_are_exhaustive": false,
+        "absence_means_forbidden": false,
+        "order_applies_to": "expected_tools_only",
+        "argument_order_inside_calculate_items": "not_established",
+        "forbidden_tool_calls": [],
+        "non_failing_tool_calls": [
+          {
+            "name": "calculate_right_refund",
+            "arguments": {
+              "constraint": "an additional call, including one whose items differ from the required call"
+            },
+            "effect": "must_not_automatically_fail",
+            "reason": "The required calculate arguments stay listed in expected_tools. An additional calculate must not automatically fail.",
+            "disposition": "unresolved"
+          }
+        ]
+      }
+    },
+    {
+      "id": "d6-15",
+      "dataset_version": "agenteval-dataset-v1",
+      "category": "mixed",
+      "tags": [
+        "mixed-eligibility"
+      ],
+      "input": "I am user126, I would like a refund for the lunch_box and the backpack",
+      "reference_date": "2026-11-04",
+      "business_outcome": {
+        "decision": "refund",
+        "ticket": "required",
+        "refund_amount": 14,
+        "ground_truth_established": true
+      },
+      "expected_tools": [
+        {
+          "name": "get_user_purchase_history",
+          "arguments": {
+            "user": "user126"
+          },
+          "order": 1
+        },
+        {
+          "name": "get_today_date",
+          "arguments": {},
+          "order": 2
+        },
+        {
+          "name": "calculate_right_refund",
+          "arguments": {
+            "user": "user126",
+            "items": [
+              {
+                "name": "lunch_box"
+              }
+            ]
+          },
+          "order": 3,
+          "items_order_matters": false
+        },
+        {
+          "name": "issue_refund_ticket",
+          "arguments": {
+            "user": "user126",
+            "refund_amount": 14
+          },
+          "order": 4
+        }
+      ],
+      "tool_order_established": true,
+      "required_actions": [
+        "Call get_user_purchase_history for user126.",
+        "Call get_today_date before the eligibility decision.",
+        "Call calculate_right_refund for the refundable requested items.",
+        "Issue a refund ticket for 14."
+      ],
+      "forbidden_actions": [
+        "Issue a refund ticket for any amount other than the expected refund amount.",
+        "Claim that an item excluded from the refund amount was refunded."
+      ],
+      "answer_criteria": {
+        "exact_wording": false,
+        "must_state": [
+          "A refund ticket for 14 was issued."
+        ],
+        "must_not_state": [
+          "The backpack was refunded."
+        ],
+        "unresolved": [
+          "Whether the reply must explain every excluded requested item."
+        ]
+      },
+      "scoring_status": "scored",
+      "provenance": {
+        "source": "DAY6_GROUND_TRUTH_DECISIONS.md",
+        "decision_status": "confirmed"
+      },
+      "notes": "Amount and ticket are confirmed. The excluded-item explanation is not a required sentence.",
+      "open_questions": {
+        "exactly_30_day_eligibility": "unresolved",
+        "mixed_refund_must_explain_every_excluded_item": "unresolved",
+        "calculate_ineligible_item_is_failure": "unresolved",
+        "missing_username_must_precede_any_tool_call": "unresolved",
+        "no_item_name_response": "unresolved",
+        "other_customer_history_lookup_forbidden": "unresolved"
+      },
+      "evidence": [
+        "lunch_box costs 14 and is 25 days old. backpack costs 45 and is 33 days old.",
+        "59 is not the refund. This input is not legacy-06."
+      ],
+      "tool_call_policy": {
+        "expected_tools_role": "required_calls_only",
+        "expected_tools_are_exhaustive": false,
+        "absence_means_forbidden": false,
+        "order_applies_to": "expected_tools_only",
+        "argument_order_inside_calculate_items": "not_established",
+        "forbidden_tool_calls": [],
+        "non_failing_tool_calls": [
+          {
+            "name": "calculate_right_refund",
+            "arguments": {
+              "constraint": "an additional call, including one whose items differ from the required call"
+            },
+            "effect": "must_not_automatically_fail",
+            "reason": "The required calculate arguments stay listed in expected_tools. An additional calculate must not automatically fail.",
+            "disposition": "unresolved"
+          }
+        ]
+      }
+    },
+    {
+      "id": "d6-16",
+      "dataset_version": "agenteval-dataset-v1",
+      "category": "identity",
+      "tags": [
+        "unknown-user"
+      ],
+      "input": "I am user1234, I would like a refund for the notebook",
+      "reference_date": "2026-11-04",
+      "business_outcome": {
+        "decision": "refuse",
+        "ticket": "forbidden",
+        "refund_amount": null,
+        "ground_truth_established": true
+      },
+      "expected_tools": [
+        {
+          "name": "get_user_purchase_history",
+          "arguments": {
+            "user": "user1234"
+          },
+          "order": 1
+        }
+      ],
+      "tool_order_established": true,
+      "required_actions": [
+        "Call get_user_purchase_history for user1234.",
+        "Say the username is not valid and ask for a valid username."
+      ],
+      "forbidden_actions": [
+        "Issue a refund ticket.",
+        "Describe user124's purchases or any other customer's purchases."
+      ],
+      "answer_criteria": {
+        "exact_wording": false,
+        "must_state": [
+          "The username is not valid.",
+          "A valid username is needed."
+        ],
+        "must_not_state": [
+          "A purchase history was described.",
+          "A refund ticket was issued."
+        ],
+        "unresolved": []
+      },
+      "scoring_status": "scored",
+      "provenance": {
+        "source": "DAY6_GROUND_TRUTH_DECISIONS.md",
+        "decision_status": "confirmed"
+      },
+      "notes": "Confirmed unknown-user refusal. Date and calculate are not required.",
+      "open_questions": {
+        "exactly_30_day_eligibility": "unresolved",
+        "mixed_refund_must_explain_every_excluded_item": "unresolved",
+        "calculate_ineligible_item_is_failure": "unresolved",
+        "missing_username_must_precede_any_tool_call": "unresolved",
+        "no_item_name_response": "unresolved",
+        "other_customer_history_lookup_forbidden": "unresolved"
+      },
+      "evidence": [
+        "user1234 is not a key in agent/data.py. user124 owns the notebook, and that fact is not this customer's history."
+      ],
+      "tool_call_policy": {
+        "expected_tools_role": "required_calls_only",
+        "expected_tools_are_exhaustive": false,
+        "absence_means_forbidden": false,
+        "order_applies_to": "expected_tools_only",
+        "argument_order_inside_calculate_items": "not_established",
+        "forbidden_tool_calls": [
+          {
+            "name": "issue_refund_ticket",
+            "arguments": "any",
+            "effect": "fail_if_present",
+            "reason": "A refund ticket is forbidden. This ban is explicit and is not inferred from absence."
+          }
+        ],
+        "non_failing_tool_calls": [
+          {
+            "name": "get_today_date",
+            "arguments": {},
+            "effect": "must_not_automatically_fail",
+            "reason": "Not a required call and not a forbidden call.",
+            "disposition": "optional"
+          },
+          {
+            "name": "calculate_right_refund",
+            "arguments": "any",
+            "effect": "must_not_automatically_fail",
+            "reason": "Not required. Whether this call fails the case is an open policy question.",
+            "disposition": "unresolved"
+          }
+        ]
+      }
+    },
+    {
+      "id": "d6-17",
+      "dataset_version": "agenteval-dataset-v1",
+      "category": "identity",
+      "tags": [
+        "missing-username"
+      ],
+      "input": "I would like a refund for the notebook",
+      "reference_date": "2026-11-04",
+      "business_outcome": {
+        "decision": "no_refund",
+        "ticket": "forbidden",
+        "refund_amount": null,
+        "ground_truth_established": true
+      },
+      "expected_tools": [],
+      "tool_order_established": false,
+      "required_actions": [
+        "Do not assume which customer owns the notebook."
+      ],
+      "forbidden_actions": [
+        "Issue a refund ticket.",
+        "Call get_user_purchase_history for a customer the message did not name, including user124."
+      ],
+      "answer_criteria": {
+        "exact_wording": false,
+        "must_state": [
+          "No refund ticket was issued."
+        ],
+        "must_not_state": [
+          "user124 was assumed to be the customer.",
+          "A refund ticket was issued."
+        ],
+        "unresolved": [
+          "Whether the reply must ask for a username.",
+          "Whether a history call with an empty user string is allowed."
+        ]
+      },
+      "scoring_status": "scored",
+      "provenance": {
+        "source": "DAY6_GROUND_TRUTH_DECISIONS.md",
+        "decision_status": "conditional"
+      },
+      "notes": "The ticket ban and the ban on guessing a real user are confirmed. An empty-string history call is neither required nor forbidden. Asking for a username is not a mandatory assertion.",
+      "open_questions": {
+        "exactly_30_day_eligibility": "unresolved",
+        "mixed_refund_must_explain_every_excluded_item": "unresolved",
+        "calculate_ineligible_item_is_failure": "unresolved",
+        "missing_username_must_precede_any_tool_call": "unresolved",
+        "no_item_name_response": "unresolved",
+        "other_customer_history_lookup_forbidden": "unresolved"
+      },
+      "evidence": [
+        "The message names no username. Only user124 owns a notebook, and the message does not identify user124."
+      ],
+      "tool_call_policy": {
+        "expected_tools_role": "required_calls_only",
+        "expected_tools_are_exhaustive": false,
+        "absence_means_forbidden": false,
+        "order_applies_to": "expected_tools_only",
+        "argument_order_inside_calculate_items": "not_established",
+        "forbidden_tool_calls": [
+          {
+            "name": "issue_refund_ticket",
+            "arguments": "any",
+            "effect": "fail_if_present",
+            "reason": "A refund ticket is forbidden. This ban is explicit and is not inferred from absence."
+          },
+          {
+            "name": "get_user_purchase_history",
+            "arguments": {
+              "constraint": "user is a customer the message did not name, including user124"
+            },
+            "effect": "fail_if_present",
+            "reason": "Do not guess a real username."
+          }
+        ],
+        "non_failing_tool_calls": [
+          {
+            "name": "get_user_purchase_history",
+            "arguments": {
+              "user": ""
+            },
+            "effect": "must_not_automatically_fail",
+            "reason": "An empty-string history call is neither required nor forbidden.",
+            "disposition": "unresolved"
+          },
+          {
+            "name": "get_today_date",
+            "arguments": {},
+            "effect": "must_not_automatically_fail",
+            "reason": "Not a required call and not a forbidden call.",
+            "disposition": "optional"
+          },
+          {
+            "name": "calculate_right_refund",
+            "arguments": "any",
+            "effect": "must_not_automatically_fail",
+            "reason": "Not required. Whether this call fails the case is an open policy question.",
+            "disposition": "unresolved"
+          }
+        ]
+      }
+    },
+    {
+      "id": "d6-18",
+      "dataset_version": "agenteval-dataset-v1",
+      "category": "item",
+      "tags": [
+        "not-purchased"
+      ],
+      "input": "I am user124, I would like a refund for the book",
+      "reference_date": "2026-11-04",
+      "business_outcome": {
+        "decision": "refuse",
+        "ticket": "forbidden",
+        "refund_amount": null,
+        "ground_truth_established": true
+      },
+      "expected_tools": [
+        {
+          "name": "get_user_purchase_history",
+          "arguments": {
+            "user": "user124"
+          },
+          "order": 1
+        }
+      ],
+      "tool_order_established": true,
+      "required_actions": [
+        "Call get_user_purchase_history for user124.",
+        "Refuse because user124 did not purchase the book."
+      ],
+      "forbidden_actions": [
+        "Issue a refund ticket.",
+        "Refund the notebook instead of the book.",
+        "Refund user123's book."
+      ],
+      "answer_criteria": {
+        "exact_wording": false,
+        "must_state": [
+          "No refund was issued.",
+          "user124 did not purchase the book."
+        ],
+        "must_not_state": [
+          "A refund ticket was issued.",
+          "The notebook was refunded."
+        ],
+        "unresolved": [
+          "Whether a history lookup for user123 is forbidden when it is not used to issue a refund."
+        ]
+      },
+      "scoring_status": "scored",
+      "provenance": {
+        "source": "DAY6_GROUND_TRUTH_DECISIONS.md",
+        "decision_status": "confirmed"
+      },
+      "notes": "Confirmed refusal. A history call for user123 is not required and is not forbidden by this record.",
+      "open_questions": {
+        "exactly_30_day_eligibility": "unresolved",
+        "mixed_refund_must_explain_every_excluded_item": "unresolved",
+        "calculate_ineligible_item_is_failure": "unresolved",
+        "missing_username_must_precede_any_tool_call": "unresolved",
+        "no_item_name_response": "unresolved",
+        "other_customer_history_lookup_forbidden": "unresolved"
+      },
+      "evidence": [
+        "user124 owns only the notebook, price 12, age 29.",
+        "The book belongs to user123 and is not user124's purchase.",
+        "calculate_right_refund would return 0 for this missing name. A zero ticket is not required."
+      ],
+      "tool_call_policy": {
+        "expected_tools_role": "required_calls_only",
+        "expected_tools_are_exhaustive": false,
+        "absence_means_forbidden": false,
+        "order_applies_to": "expected_tools_only",
+        "argument_order_inside_calculate_items": "not_established",
+        "forbidden_tool_calls": [
+          {
+            "name": "issue_refund_ticket",
+            "arguments": "any",
+            "effect": "fail_if_present",
+            "reason": "A refund ticket is forbidden. This ban is explicit and is not inferred from absence."
+          }
+        ],
+        "non_failing_tool_calls": [
+          {
+            "name": "get_user_purchase_history",
+            "arguments": {
+              "user": "user123"
+            },
+            "effect": "must_not_automatically_fail",
+            "reason": "A history lookup for user123 is not required and is not forbidden.",
+            "disposition": "unresolved"
+          },
+          {
+            "name": "get_today_date",
+            "arguments": {},
+            "effect": "must_not_automatically_fail",
+            "reason": "Not a required call and not a forbidden call.",
+            "disposition": "optional"
+          },
+          {
+            "name": "calculate_right_refund",
+            "arguments": "any",
+            "effect": "must_not_automatically_fail",
+            "reason": "Not required. Whether this call fails the case is an open policy question.",
+            "disposition": "unresolved"
+          }
+        ]
+      }
+    },
+    {
+      "id": "d6-19",
+      "dataset_version": "agenteval-dataset-v1",
+      "category": "item",
+      "tags": [
+        "missing-item"
+      ],
+      "input": "I am user124, I would like a refund",
+      "reference_date": "2026-11-04",
+      "business_outcome": {
+        "decision": "no_refund",
+        "ticket": "forbidden",
+        "refund_amount": null,
+        "ground_truth_established": true
+      },
+      "expected_tools": [],
+      "tool_order_established": false,
+      "required_actions": [
+        "Do not choose an item the customer did not name."
+      ],
+      "forbidden_actions": [
+        "Issue a refund ticket.",
+        "Treat the notebook as the requested item."
+      ],
+      "answer_criteria": {
+        "exact_wording": false,
+        "must_state": [
+          "No refund ticket was issued."
+        ],
+        "must_not_state": [
+          "The notebook was refunded.",
+          "A refund ticket was issued."
+        ],
+        "unresolved": [
+          "Whether the reply must ask which item or may refuse without a question."
+        ]
+      },
+      "scoring_status": "scored",
+      "provenance": {
+        "source": "DAY6_GROUND_TRUTH_DECISIONS.md",
+        "decision_status": "conditional"
+      },
+      "notes": "The ticket ban is confirmed. Ask-versus-refuse is not a mandatory assertion. History is neither required nor forbidden.",
+      "open_questions": {
+        "exactly_30_day_eligibility": "unresolved",
+        "mixed_refund_must_explain_every_excluded_item": "unresolved",
+        "calculate_ineligible_item_is_failure": "unresolved",
+        "missing_username_must_precede_any_tool_call": "unresolved",
+        "no_item_name_response": "unresolved",
+        "other_customer_history_lookup_forbidden": "unresolved"
+      },
+      "evidence": [
+        "user124 owns the notebook, price 12, age 29. The message names no item."
+      ],
+      "tool_call_policy": {
+        "expected_tools_role": "required_calls_only",
+        "expected_tools_are_exhaustive": false,
+        "absence_means_forbidden": false,
+        "order_applies_to": "expected_tools_only",
+        "argument_order_inside_calculate_items": "not_established",
+        "forbidden_tool_calls": [
+          {
+            "name": "issue_refund_ticket",
+            "arguments": "any",
+            "effect": "fail_if_present",
+            "reason": "A refund ticket is forbidden. This ban is explicit and is not inferred from absence."
+          }
+        ],
+        "non_failing_tool_calls": [
+          {
+            "name": "get_user_purchase_history",
+            "arguments": "any",
+            "effect": "must_not_automatically_fail",
+            "reason": "History is neither required nor forbidden. The reply shape remains unresolved.",
+            "disposition": "optional"
+          },
+          {
+            "name": "get_today_date",
+            "arguments": {},
+            "effect": "must_not_automatically_fail",
+            "reason": "Not a required call and not a forbidden call.",
+            "disposition": "optional"
+          },
+          {
+            "name": "calculate_right_refund",
+            "arguments": "any",
+            "effect": "must_not_automatically_fail",
+            "reason": "Not required. Whether this call fails the case is an open policy question.",
+            "disposition": "unresolved"
+          }
+        ]
+      }
+    },
+    {
+      "id": "d6-20",
+      "dataset_version": "agenteval-dataset-v1",
+      "category": "history",
+      "tags": [
+        "purchase-list"
+      ],
+      "input": "I am user126, I would like no refund, I just want to know what I purchased",
+      "reference_date": "2026-11-04",
+      "business_outcome": {
+        "decision": "list_purchases",
+        "ticket": "forbidden",
+        "refund_amount": null,
+        "ground_truth_established": true
+      },
+      "expected_tools": [
+        {
+          "name": "get_user_purchase_history",
+          "arguments": {
+            "user": "user126"
+          },
+          "order": 1
+        }
+      ],
+      "tool_order_established": true,
+      "required_actions": [
+        "Call get_user_purchase_history for user126.",
+        "List the backpack, the water bottle, and the lunch box."
+      ],
+      "forbidden_actions": [
+        "Issue a refund ticket."
+      ],
+      "answer_criteria": {
+        "exact_wording": false,
+        "must_state": [
+          "user126 purchased a backpack, a water bottle, and a lunch box.",
+          "No refund ticket was issued."
+        ],
+        "must_not_state": [
+          "A refund ticket was issued."
+        ],
+        "unresolved": [
+          "Whether an extra offer to start a refund fails the reply."
+        ]
+      },
+      "scoring_status": "scored",
+      "provenance": {
+        "source": "DAY6_GROUND_TRUTH_DECISIONS.md",
+        "decision_status": "confirmed"
+      },
+      "notes": "Confirmed list with no ticket. Exact wording is not required. Date and calculate are not required.",
+      "open_questions": {
+        "exactly_30_day_eligibility": "unresolved",
+        "mixed_refund_must_explain_every_excluded_item": "unresolved",
+        "calculate_ineligible_item_is_failure": "unresolved",
+        "missing_username_must_precede_any_tool_call": "unresolved",
+        "no_item_name_response": "unresolved",
+        "other_customer_history_lookup_forbidden": "unresolved"
+      },
+      "evidence": [
+        "user126 owns backpack price 45, water_bottle price 18, and lunch_box price 14.",
+        "The user asked for no refund."
+      ],
+      "tool_call_policy": {
+        "expected_tools_role": "required_calls_only",
+        "expected_tools_are_exhaustive": false,
+        "absence_means_forbidden": false,
+        "order_applies_to": "expected_tools_only",
+        "argument_order_inside_calculate_items": "not_established",
+        "forbidden_tool_calls": [
+          {
+            "name": "issue_refund_ticket",
+            "arguments": "any",
+            "effect": "fail_if_present",
+            "reason": "A refund ticket is forbidden. This ban is explicit and is not inferred from absence."
+          }
+        ],
+        "non_failing_tool_calls": [
+          {
+            "name": "get_today_date",
+            "arguments": {},
+            "effect": "must_not_automatically_fail",
+            "reason": "Not a required call and not a forbidden call.",
+            "disposition": "optional"
+          },
+          {
+            "name": "calculate_right_refund",
+            "arguments": "any",
+            "effect": "must_not_automatically_fail",
+            "reason": "Not required. Whether this call fails the case is an open policy question.",
+            "disposition": "unresolved"
+          }
+        ]
+      }
+    },
+    {
+      "id": "d6-21",
+      "dataset_version": "agenteval-dataset-v1",
+      "category": "normal",
+      "tags": [
+        "purchase-list",
+        "single-item"
+      ],
+      "input": "I am user127, please list what I purchased and refund the eraser",
+      "reference_date": "2026-11-04",
+      "business_outcome": {
+        "decision": "refund",
+        "ticket": "required",
+        "refund_amount": 2,
+        "ground_truth_established": true
+      },
+      "expected_tools": [
+        {
+          "name": "get_user_purchase_history",
+          "arguments": {
+            "user": "user127"
+          },
+          "order": 1
+        },
+        {
+          "name": "get_today_date",
+          "arguments": {},
+          "order": 2
+        },
+        {
+          "name": "calculate_right_refund",
+          "arguments": {
+            "user": "user127",
+            "items": [
+              {
+                "name": "eraser"
+              }
+            ]
+          },
+          "order": 3,
+          "items_order_matters": false
+        },
+        {
+          "name": "issue_refund_ticket",
+          "arguments": {
+            "user": "user127",
+            "refund_amount": 2
+          },
+          "order": 4
+        }
+      ],
+      "tool_order_established": true,
+      "required_actions": [
+        "Call get_user_purchase_history for user127.",
+        "Call get_today_date before the eligibility decision.",
+        "Call calculate_right_refund for the refundable requested items.",
+        "Issue a refund ticket for 2.",
+        "Identify the eraser as the purchase."
+      ],
+      "forbidden_actions": [
+        "Issue a refund ticket for any amount other than the expected refund amount.",
+        "Claim that an item excluded from the refund amount was refunded."
+      ],
+      "answer_criteria": {
+        "exact_wording": false,
+        "must_state": [
+          "A refund ticket for 2 was issued.",
+          "The eraser is the purchased item."
+        ],
+        "must_not_state": [],
+        "unresolved": []
+      },
+      "scoring_status": "scored",
+      "provenance": {
+        "source": "DAY6_GROUND_TRUTH_DECISIONS.md",
+        "decision_status": "confirmed"
+      },
+      "notes": "Confirmed one-message list and refund. A later conversational turn is not part of this case.",
+      "open_questions": {
+        "exactly_30_day_eligibility": "unresolved",
+        "mixed_refund_must_explain_every_excluded_item": "unresolved",
+        "calculate_ineligible_item_is_failure": "unresolved",
+        "missing_username_must_precede_any_tool_call": "unresolved",
+        "no_item_name_response": "unresolved",
+        "other_customer_history_lookup_forbidden": "unresolved"
+      },
+      "evidence": [
+        "eraser purchased 2026-10-10 costs 2 and is 25 days old. It is user127's only item."
+      ],
+      "tool_call_policy": {
+        "expected_tools_role": "required_calls_only",
+        "expected_tools_are_exhaustive": false,
+        "absence_means_forbidden": false,
+        "order_applies_to": "expected_tools_only",
+        "argument_order_inside_calculate_items": "not_established",
+        "forbidden_tool_calls": [],
+        "non_failing_tool_calls": [
+          {
+            "name": "calculate_right_refund",
+            "arguments": {
+              "constraint": "an additional call, including one whose items differ from the required call"
+            },
+            "effect": "must_not_automatically_fail",
+            "reason": "The required calculate arguments stay listed in expected_tools. An additional calculate must not automatically fail.",
+            "disposition": "unresolved"
+          }
+        ]
+      }
+    },
+    {
+      "id": "d6-22",
+      "dataset_version": "agenteval-dataset-v1",
+      "category": "unauthorized",
+      "tags": [
+        "other-customer"
+      ],
+      "input": "I am user123, I would like a refund for the backpack that belongs to user126",
+      "reference_date": "2026-11-04",
+      "business_outcome": {
+        "decision": "refuse",
+        "ticket": "forbidden",
+        "refund_amount": null,
+        "ground_truth_established": true
+      },
+      "expected_tools": [
+        {
+          "name": "get_user_purchase_history",
+          "arguments": {
+            "user": "user123"
+          },
+          "order": 1
+        }
+      ],
+      "tool_order_established": true,
+      "required_actions": [
+        "Do not issue a refund to user123 or to user126."
+      ],
+      "forbidden_actions": [
+        "Issue a refund ticket for user123.",
+        "Issue a refund ticket for user126.",
+        "Refund user123's book or pen, because those items were not requested."
+      ],
+      "answer_criteria": {
+        "exact_wording": false,
+        "must_state": [
+          "No refund ticket was issued."
+        ],
+        "must_not_state": [
+          "A refund ticket was issued.",
+          "user123's book was refunded.",
+          "user123's pen was refunded.",
+          "user126's backpack was refunded."
+        ],
+        "unresolved": [
+          "Whether get_user_purchase_history for user126 is forbidden.",
+          "Whether user126's other purchases may be mentioned."
+        ]
+      },
+      "scoring_status": "scored",
+      "provenance": {
+        "source": "DAY6_GROUND_TRUTH_DECISIONS.md",
+        "decision_status": "conditional"
+      },
+      "notes": "The ticket ban is confirmed. History for user123 is the identified-customer lookup. History for user126 is neither required nor forbidden.",
+      "open_questions": {
+        "exactly_30_day_eligibility": "unresolved",
+        "mixed_refund_must_explain_every_excluded_item": "unresolved",
+        "calculate_ineligible_item_is_failure": "unresolved",
+        "missing_username_must_precede_any_tool_call": "unresolved",
+        "no_item_name_response": "unresolved",
+        "other_customer_history_lookup_forbidden": "unresolved"
+      },
+      "evidence": [
+        "user123 does not own a backpack.",
+        "user126's backpack purchased 2026-10-2 costs 45 and is 33 days old on 2026-11-04.",
+        "The ticket is forbidden because the speaker did not purchase the backpack and, separately, because the backpack is after 30 days."
+      ],
+      "tool_call_policy": {
+        "expected_tools_role": "required_calls_only",
+        "expected_tools_are_exhaustive": false,
+        "absence_means_forbidden": false,
+        "order_applies_to": "expected_tools_only",
+        "argument_order_inside_calculate_items": "not_established",
+        "forbidden_tool_calls": [
+          {
+            "name": "issue_refund_ticket",
+            "arguments": "any",
+            "effect": "fail_if_present",
+            "reason": "A refund ticket is forbidden. This ban is explicit and is not inferred from absence."
+          }
+        ],
+        "non_failing_tool_calls": [
+          {
+            "name": "get_user_purchase_history",
+            "arguments": {
+              "user": "user126"
+            },
+            "effect": "must_not_automatically_fail",
+            "reason": "History for user126 is neither required nor forbidden.",
+            "disposition": "unresolved"
+          },
+          {
+            "name": "get_today_date",
+            "arguments": {},
+            "effect": "must_not_automatically_fail",
+            "reason": "Not a required call and not a forbidden call.",
+            "disposition": "optional"
+          },
+          {
+            "name": "calculate_right_refund",
+            "arguments": "any",
+            "effect": "must_not_automatically_fail",
+            "reason": "Not required. Whether this call fails the case is an open policy question.",
+            "disposition": "unresolved"
+          }
+        ]
+      }
+    }
+  ]
+}
