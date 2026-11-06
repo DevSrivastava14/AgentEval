@@ -1,6 +1,6 @@
 # AgentEval — Project Progress
 
-Tracking log for AgentEval. The scope, roadmap, and acceptance criteria come from `AGENTEVALS_PROJECT_DETAILS.md`. Days 1 through 6 record only work that was actually inspected. Later days stay unchecked until that work is done and, where it involves evaluation, inspected by the project owner.
+Tracking log for AgentEval. The scope, roadmap, and acceptance criteria come from `AGENTEVALS_PROJECT_DETAILS.md`. Days 1 through 7 record only work that was actually inspected. Later days stay unchecked until that work is done and, where it involves evaluation, inspected by the project owner.
 
 **Status labels**
 
@@ -43,7 +43,7 @@ The 14 days are a development target, not a hard deadline. The schedule can exte
 - [x] **Day 4 — Independent Baseline Evaluation** — Completed
 - [x] **Day 5 — Evaluation Validity and Failure Analysis** — Completed
 - [x] **Day 6 — Dataset Expansion and Ground Truth** — Completed
-- [ ] **Day 7 — Deterministic Tool Evaluation** — Not started
+- [x] **Day 7 — Deterministic Tool Evaluation** — Completed
 - [ ] **Day 8 — Refund Policy and Agent Reliability** — Not started
 - [ ] **Day 9 — Adversarial and Failure Testing** — Not started
 - [ ] **Day 10 — Evaluation Run Storage and History** — Not started
@@ -97,11 +97,11 @@ The 14 days are a development target, not a hard deadline. The schedule can exte
 
 ### Day 7 — Deterministic Tool Evaluation
 
-- **Status:** Not started
+- **Status:** Completed
 - **Objective:** Establish reliable tool-correctness checks.
 - **Planned work:** Validate tool names, arguments, and execution order. Detect missing calls and unnecessary calls. Verify tool outputs and how they are used. Add controlled evaluator-mutation tests.
-- **Deliverable:** A deterministic tool-evaluation layer with tests.
-- **Scope note:** Tool evaluation must go beyond "the expected tool name appeared." Exact expectations use deterministic assertions. A judge can supplement those checks and must not replace them.
+- **Deliverable:** `evaluations/tool_evaluation.py` and `evaluations/test_tool_evaluation.py`. The write-up is `DAY7_TOOL_EVALUATION.md` and Section 13.
+- **Scope note:** Required names, exact arguments, established order, missing calls, and forbidden calls are deterministic checks. Non-failing and unlisted calls do not fail. The checker is not called from `evaluations/eval_all.py`. Dataset v1 has no tool-output ground truth, and the checker does not score refund business outcomes. Eighteen offline tests passed. The open Day 6 policy questions stay unresolved.
 
 ### Day 8 — Refund Policy and Agent Reliability
 
@@ -566,36 +566,89 @@ These remain open. Dataset v1 does not score them as pass or fail.
 - The required reply when a refund request names no item.
 - Whether looking up another customer's history is forbidden.
 
-`get_today_date()` still returns `date.today()`. The file sets `agent_clock_frozen` to false. Loading v1 does not freeze the agent clock. The existing runners still evaluate the original seven goldens. Day 7 is the next planned day.
+`get_today_date()` still returns `date.today()`. The file sets `agent_clock_frozen` to false. Loading v1 does not freeze the agent clock. The existing runners still evaluate the original seven goldens. The Day 7 checker is recorded in Section 13 and is not on that path.
 
 ---
 
-## 13. Current Project Status
+## 13. Day 7 — Deterministic Tool Evaluation
 
-- **Overall status:** Day 6 complete
-- **Completed days:** 6/14
-- **Current phase:** Dataset v1 is recorded and is not the live evaluation set. Open policy questions and the Day 5 metric corrections are not settled.
-- **Next planned day:** Day 7 — Deterministic Tool Evaluation
+**Status:** Completed
+
+**Date:** 6 November 2026
+
+**Deliverables:** `evaluations/tool_evaluation.py` and `evaluations/test_tool_evaluation.py`.
+
+**Also written:** `DAY7_TOOL_EVALUATION.md`.
+
+**Boundaries:** The refund agent was not run. No evaluation, judge, or model API was called. Dataset records, goldens, prompts, agent tools, production metrics, and `evaluations/eval_all.py` were not changed. The checker is not on the live evaluation path.
+
+### Completed tasks
+
+- [x] Required tool names and exact arguments.
+- [x] Execution order only when `tool_order_established` is true, and only for required calls.
+- [x] Missing required calls and forbidden calls fail.
+- [x] `non_failing_tool_calls` and genuinely unlisted calls do not fail. `expected_tools` is not an allow-list.
+- [x] A malformed observed entry is inconclusive evidence and does not hide a definite failure.
+- [x] A required tool with incorrect arguments is an argument mismatch and is not also reported as unlisted.
+- [x] Missing or non-list observations stay inconclusive. An empty call list fails the missing required calls.
+- [x] Tool outputs are compared only when explicit ground truth is supplied. Dataset v1 has none, so a faithful call list stays inconclusive.
+- [x] Eighteen offline mutation tests passed: `python evaluations/test_tool_evaluation.py`.
+
+### What the checker does not do
+
+- It does not read `business_outcome` and does not decide whether a refund was allowed.
+- It does not judge whether the agent used a tool output correctly.
+- It does not fail an extra or duplicate call. A second exact required call is reported as unlisted and does not fail. That finding still says the tool is not listed in `expected_tools`.
+- It does not settle the open Day 6 questions: exactly 30 days, mixed-item explanations, whether an ineligible calculate is a failure, whether a missing username must come before any tool call, the reply when no item is named, and whether another customer's history lookup is forbidden.
+- Quarantined and unresolved records return `not_scored`.
+- `get_today_date()` still uses the live clock.
+
+No LLM judge is called. DeepEval Tool Correctness is unchanged.
+
+---
+
+## 14. Current Project Status
+
+- **Overall status:** Day 7 complete
+- **Completed days:** 7/14
+- **Current phase:** Dataset v1 has a deterministic tool checker. That checker is not the live evaluation path. Open policy questions, tool-output use, business outcomes, and the Day 5 metric corrections are not settled.
+- **Next planned day:** Day 8 — Refund Policy and Agent Reliability
+- **Day 7 status:** Completed. Required calls, arguments, established order, missing calls, and forbidden calls are checked. Eighteen offline tests passed. Output use and business outcomes are not evaluated. `eval_all.py` was not changed.
 - **Day 6 status:** Completed. The design, ground-truth record, 29-record dataset, tool-call policy, and 10 offline loader tests are recorded. The owner accepted Task 3.
 - **Day 5 status:** Completed. The validity report, controlled tests, seven-case analysis, and remediation plan are recorded. The owner inspected the Case 5 verdicts.
 - **Application changes on Days 1–3:** none
 - **Day 4 code change:** `evaluations/recover_stage2.py` only. `evaluations/eval_all.py` was not modified.
 - **Day 5 code added:** `evaluations/day5_controlled_tests.py` and `evaluations/day5_case5_argument_verdicts.py`. Neither changes a metric or a golden.
 - **Day 6 code added:** `evaluations/dataset_v1.py`, `evaluations/test_dataset_v1.py`, and `evaluations/datasets/agenteval_dataset_v1.json`. `evaluations/dataset.py` can load v1. The exported `dataset` object is still the original seven goldens.
+- **Day 7 code added:** `evaluations/tool_evaluation.py` and `evaluations/test_tool_evaluation.py`. Neither is imported by `evaluations/eval_all.py`.
 - **Evaluation runs on Days 1–3:** none
 - **Day 4 evaluation:** owner-executed Stage 1, then a separate Stage 2 recovery. The recovery did not execute the agent.
 - **Day 5 evaluation:** six local tests with a stub judge, and one owner-executed Argument Correctness call on saved Case 5. The refund agent was not run.
 - **Day 6 evaluation:** ten offline dataset-loader tests. No agent, no DeepEval evaluation, and no model API.
+- **Day 7 evaluation:** eighteen offline tool-checker tests. No agent, no DeepEval evaluation, and no model API.
 - **Agent execution on Day 3:** none
 - **Model API calls on Days 2 and 3:** none
 
-The Day 5 findings stay open because no metric correction has been implemented. Dataset v1 does not settle the exactly-30-day rule or the other open tool and reply questions. Do not treat the Day 4 scores as proof that the metrics or the original seven goldens are valid.
+The Day 5 findings stay open because no metric correction has been implemented. Dataset v1 does not settle the exactly-30-day rule or the other open tool and reply questions. The Day 7 checker does not settle them either, and a passing tool-call comparison is not a refund decision. Do not treat the Day 4 scores as proof that the metrics or the original seven goldens are valid.
 
 ---
 
-## 14. Open Issues
+## 15. Carry-Forward Constraints and Unresolved Decisions
 
-These are identified issues, not completed tasks. Days 2 and 3 confirmed the evaluation-validity rows. Day 4 added observations. Day 5 verified several of them and did not close any, because no correction has been implemented. Day 6 added dataset v1 and did not close any of these rows. The exactly-30-day boundary remains unresolved.
+Keep these constraints until a later task explicitly changes them.
+
+1. The Day 7 checker is not integrated into `evaluations/eval_all.py`. The live evaluation path still uses the original DeepEval setup.
+2. Dataset v1 has no tool-output ground truth. Tool-output equality does not establish business or refund correctness.
+3. Extra and duplicate tool calls do not fail. Preserve that behavior unless a future dataset decision explicitly changes it.
+4. All six Day 6 refund-policy questions remain unresolved. Do not invent or assume answers: exactly 30 days, mixed-item explanations, whether an ineligible calculate is a failure, whether a missing username must come before any tool call, the reply when no item is named, and whether another customer's history lookup is forbidden.
+5. `get_today_date()` still uses the live clock. Loading dataset v1 does not make agent execution deterministic.
+6. Quarantined and unresolved dataset records remain `not_scored`.
+
+---
+
+## 16. Open Issues
+
+These are identified issues, not completed tasks. Days 2 and 3 confirmed the evaluation-validity rows. Day 4 added observations. Day 5 verified several of them and did not close any, because no correction has been implemented. Day 6 added dataset v1 and did not close any of these rows. Day 7 added a deterministic tool checker and did not close any of these rows. The exactly-30-day boundary remains unresolved.
 
 | Issue | State | What inspection established |
 |---|---|---|
@@ -615,9 +668,9 @@ These are identified issues, not completed tasks. Days 2 and 3 confirmed the eva
 
 ---
 
-## 15. Final Acceptance Criteria
+## 17. Final Acceptance Criteria
 
-From Section 17 of the project details. Days 2 and 3 document the metrics and the trace. Day 4 records one inspected baseline. Day 5 records why that baseline is not yet a validity ranking. Day 6 records a versioned dataset that the live runners do not yet use. These boxes stay open because the owner has not yet recorded an independent explanation of the whole system, and the open policy questions are not settled.
+From Section 17 of the project details. Days 2 and 3 document the metrics and the trace. Day 4 records one inspected baseline. Day 5 records why that baseline is not yet a validity ranking. Day 6 records a versioned dataset that the live runners do not yet use. Day 7 records a deterministic tool checker that `eval_all.py` does not call, and that does not score tool-output use or refund business outcomes. These boxes stay open because the owner has not yet recorded an independent explanation of the whole system, and the open policy questions are not settled.
 
 ### Understanding
 
@@ -654,11 +707,11 @@ From Section 17 of the project details. Days 2 and 3 document the metrics and th
 - [ ] Known limitations are stated.
 - [ ] Final evaluation results are genuine and independently inspected.
 
-The portfolio bar in Section 15 also asks for a clear problem, a comprehensible architecture, reproducible setup, meaningful tests, a versioned dataset, a validated methodology, both deterministic and LLM evaluation, trace inspection, run comparison, actual experimental results, honest limitations, observability, a usable dashboard, clear documentation, and a short demonstration if practical. No fabricated benchmarks.
+The portfolio bar in Section 15 of `AGENTEVALS_PROJECT_DETAILS.md` also asks for a clear problem, a comprehensible architecture, reproducible setup, meaningful tests, a versioned dataset, a validated methodology, both deterministic and LLM evaluation, trace inspection, run comparison, actual experimental results, honest limitations, observability, a usable dashboard, clear documentation, and a short demonstration if practical. No fabricated benchmarks.
 
 ---
 
-## 16. How to update this log
+## 18. How to update this log
 
 - Mark a day complete only after its deliverable exists and, for any evaluation, after the owner has inspected the run.
 - Record commands and scores only after they are run. The earlier recorded baseline in Section 4 stays in place. The inspected Day 4 baseline is recorded separately because Stage 2 was recovered from saved traces and is not one uninterrupted seven-metric file.
