@@ -125,7 +125,7 @@ def main():
         str(Path(__file__).resolve().parents[1] / "agent"),
     )
 
-    from agent import agent, format_answer
+    from agent import agent, customer_answer
 
     trace_metrics, single_turn_metrics = build_metrics()
 
@@ -183,10 +183,8 @@ def main():
             },
         )
 
-        # Extract and structure the final assistant response.
-        final_message = response["messages"][-1]
-        raw_answer = final_message.text
-        structured_response = format_answer(raw_answer)
+        # Ticket outcomes come from the tool messages. Other turns are formatted.
+        structured_response = customer_answer(response["messages"])
 
         # Capture tool calls for the tool-related metrics.
         tools_called = []

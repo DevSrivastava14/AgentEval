@@ -17,7 +17,7 @@ from deepeval.test_case import LLMTestCase, ToolCall
 from deepeval import evaluate
 from dotenv import load_dotenv
 from langchain.messages import AIMessage
-from agent import format_answer
+from agent import customer_answer
 
 
 
@@ -41,7 +41,10 @@ for golden in dataset.goldens:
     if not ai_messages:
         raise ValueError("No final assistant response found.")
 
-    actual_output = format_answer(ai_messages[-1].content).answer
+    actual_output = customer_answer(
+        response["messages"],
+        non_ticket_text=ai_messages[-1].content,
+    ).answer
 
     tools_called = []
     test_cases = []

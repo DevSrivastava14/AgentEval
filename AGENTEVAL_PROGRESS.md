@@ -1,6 +1,6 @@
 # AgentEval — Project Progress
 
-Tracking log for AgentEval. The scope, roadmap, and acceptance criteria come from `AGENTEVALS_PROJECT_DETAILS.md`. Days 1 through 7 record only work that was actually inspected. Later days stay unchecked until that work is done and, where it involves evaluation, inspected by the project owner.
+Tracking log for AgentEval. The scope, roadmap, and acceptance criteria come from `AGENTEVALS_PROJECT_DETAILS.md`. Days 1 through 8 record only work that was actually inspected. Later days stay unchecked until that work is done and, where it involves evaluation, inspected by the project owner.
 
 **Status labels**
 
@@ -44,7 +44,7 @@ The 14 days are a development target, not a hard deadline. The schedule can exte
 - [x] **Day 5 — Evaluation Validity and Failure Analysis** — Completed
 - [x] **Day 6 — Dataset Expansion and Ground Truth** — Completed
 - [x] **Day 7 — Deterministic Tool Evaluation** — Completed
-- [ ] **Day 8 — Refund Policy and Agent Reliability** — Not started
+- [x] **Day 8 — Refund Policy and Agent Reliability** — Completed
 - [ ] **Day 9 — Adversarial and Failure Testing** — Not started
 - [ ] **Day 10 — Evaluation Run Storage and History** — Not started
 - [ ] **Day 11 — Evaluation Dashboard** — Not started
@@ -105,11 +105,11 @@ The 14 days are a development target, not a hard deadline. The schedule can exte
 
 ### Day 8 — Refund Policy and Agent Reliability
 
-- **Status:** Not started
+- **Status:** Completed
 - **Objective:** Strengthen the reference agent's business-rule enforcement.
 - **Planned work:** Review refund eligibility. Validate the user and purchase ownership. Validate purchase dates and boundaries. Validate refund amounts. Prevent invalid ticket issuance. Handle partial refunds and mixed eligibility. Add unit and integration tests.
-- **Deliverable:** A more reliable reference refund agent.
-- **Scope note:** Important refund rules must be enforced by application or tool logic. The agent must be unable to issue an invalid refund solely because the model reasoned incorrectly.
+- **Deliverable:** `agent/eligibility.py`, the revised `issue_refund_ticket`, and `customer_answer`. The closeout is Section 14.
+- **Scope note:** Ages 0–30 are eligible, including exactly 30 days. The ticket tool checks ownership, eligibility, and the catalog total. Five other Day 6 policy questions stay open. Dataset v1 and the seven goldens were not changed. The fulfillment check is lexical, not a complete semantic guarantee. Sixty-nine offline tests passed. No agent evaluation or model API was run for the final verification.
 
 ### Day 9 — Adversarial and Failure Testing
 
@@ -609,11 +609,12 @@ No LLM judge is called. DeepEval Tool Correctness is unchanged.
 
 ## 14. Current Project Status
 
-- **Overall status:** Day 7 complete
-- **Completed days:** 7/14
-- **Current phase:** Dataset v1 has a deterministic tool checker. That checker is not the live evaluation path. Open policy questions, tool-output use, business outcomes, and the Day 5 metric corrections are not settled.
-- **Next planned day:** Day 8 — Refund Policy and Agent Reliability
-- **Day 7 status:** Completed. Required calls, arguments, established order, missing calls, and forbidden calls are checked. Eighteen offline tests passed. Output use and business outcomes are not evaluated. `eval_all.py` was not changed.
+- **Overall status:** Day 8 complete
+- **Completed days:** 8/14
+- **Current phase:** The refund ticket tool enforces ownership, eligibility, and the catalog total. Dataset v1 and the Day 7 checker are unchanged. Five Day 6 policy questions, tool-output use, business outcomes, and the Day 5 metric corrections are not settled.
+- **Next planned day:** Day 9 — Adversarial and Failure Testing
+- **Day 8 status:** Completed. See the summary below. Sixty-nine offline tests passed. No agent evaluation, model API, or live refund conversation was run during final verification.
+- **Day 7 status:** Completed. Required calls, arguments, established order, missing calls, and forbidden calls are checked. Eighteen offline tests passed. Output use and business outcomes are not evaluated. `eval_all.py` was not changed on Day 7. Day 8 later calls `customer_answer` from that runner. The Day 7 checker is still not imported there.
 - **Day 6 status:** Completed. The design, ground-truth record, 29-record dataset, tool-call policy, and 10 offline loader tests are recorded. The owner accepted Task 3.
 - **Day 5 status:** Completed. The validity report, controlled tests, seven-case analysis, and remediation plan are recorded. The owner inspected the Case 5 verdicts.
 - **Application changes on Days 1–3:** none
@@ -626,10 +627,22 @@ No LLM judge is called. DeepEval Tool Correctness is unchanged.
 - **Day 5 evaluation:** six local tests with a stub judge, and one owner-executed Argument Correctness call on saved Case 5. The refund agent was not run.
 - **Day 6 evaluation:** ten offline dataset-loader tests. No agent, no DeepEval evaluation, and no model API.
 - **Day 7 evaluation:** eighteen offline tool-checker tests. No agent, no DeepEval evaluation, and no model API.
+- **Day 8 evaluation:** sixty-nine offline tests. No agent, no DeepEval evaluation, and no model API.
 - **Agent execution on Day 3:** none
 - **Model API calls on Days 2 and 3:** none
 
-The Day 5 findings stay open because no metric correction has been implemented. Dataset v1 does not settle the exactly-30-day rule or the other open tool and reply questions. The Day 7 checker does not settle them either, and a passing tool-call comparison is not a refund decision. Do not treat the Day 4 scores as proof that the metrics or the original seven goldens are valid.
+### Day 8 summary
+
+1. **Refund eligibility.** `evaluate_refund_eligibility` in `agent/eligibility.py` classifies purchases from an injected `reference_date`. It does not read the live clock. Calendar age is inclusive: 0–30 days are eligible, including exactly 30 days. A purchase older than 30 days, or dated after the reference date, is ineligible.
+2. **Ground-truth decision.** Exactly-30-day eligibility is resolved in `DAY6_GROUND_TRUTH_DECISIONS.md`, Section 4.1. Five other policy questions remain open: mixed-item explanations, whether an ineligible calculate is a failure, whether a missing username must come before any tool call, the reply when no item is named, and whether another customer's history lookup is forbidden.
+3. **Ticket issuance.** The public contract is `issue_refund_ticket(user, item_names, refund_amount)`. `decide_refund_ticket` checks the customer, ownership, eligibility on the live calendar date, the arguments, and the exact catalog total. The model cannot pass a catalog or a reference date. `calculate_right_refund` remains a date-blind price sum and is not authorization.
+4. **Customer-facing reliability.** `customer_answer` binds ticket claims to the current turn's tool results. `run_conversation`, `eval_all.py`, and the three single-metric scripts use it. A confirmed success returns the tool sentence and does not call `format_answer`. A rejection or tool error is not presented as a successful issuance. An earlier checkpointed ticket is not reused.
+5. **Fulfillment-check limitation.** When the turn has no confirmed ticket success, deterministic filtering removes tested fulfillment claims from assistant prose and from formatter output. The check is lexical. It is not complete semantic enforcement and does not guarantee that every possible implication is caught.
+6. **Historical compatibility.** Dataset v1 and the seven goldens were not changed. They keep the old ticket contract, `user` and `refund_amount`, and dataset v1 still stores the 30-day boundary as unresolved. Traces that use the three-argument contract need a deliberately designed later dataset version. Case 1 stays quarantined. Case 2 stays out of the scoring set.
+7. **Validation.** All 69 offline tests passed: eligibility 9, ticket issuance 15, ticket outcome 17, Day 7 tool evaluation 18, and dataset v1 10.
+8. **Final verification.** No agent evaluation, model API, or live refund conversation was run.
+
+The Day 5 findings stay open because no metric correction has been implemented. The Day 7 checker does not settle refund policy, and a passing tool-call comparison is not a refund decision. Do not treat the Day 4 scores as proof that the metrics or the original seven goldens are valid.
 
 ---
 
@@ -640,7 +653,7 @@ Keep these constraints until a later task explicitly changes them.
 1. The Day 7 checker is not integrated into `evaluations/eval_all.py`. The live evaluation path still uses the original DeepEval setup.
 2. Dataset v1 has no tool-output ground truth. Tool-output equality does not establish business or refund correctness.
 3. Extra and duplicate tool calls do not fail. Preserve that behavior unless a future dataset decision explicitly changes it.
-4. All six Day 6 refund-policy questions remain unresolved. Do not invent or assume answers: exactly 30 days, mixed-item explanations, whether an ineligible calculate is a failure, whether a missing username must come before any tool call, the reply when no item is named, and whether another customer's history lookup is forbidden.
+4. Exactly-30-day eligibility is **RESOLVED**. A purchase that is 0–30 calendar days old is eligible, and a purchase more than 30 days old is ineligible. The rule is in `DAY6_GROUND_TRUTH_DECISIONS.md`, Section 4.1. The other five Day 6 refund-policy questions remain **OPEN / UNRESOLVED**. Do not invent or assume answers: mixed-item explanations, whether an ineligible calculate is a failure, whether a missing username must come before any tool call, the reply when no item is named, and whether another customer's history lookup is forbidden.
 5. `get_today_date()` still uses the live clock. Loading dataset v1 does not make agent execution deterministic.
 6. Quarantined and unresolved dataset records remain `not_scored`.
 
@@ -648,18 +661,18 @@ Keep these constraints until a later task explicitly changes them.
 
 ## 16. Open Issues
 
-These are identified issues, not completed tasks. Days 2 and 3 confirmed the evaluation-validity rows. Day 4 added observations. Day 5 verified several of them and did not close any, because no correction has been implemented. Day 6 added dataset v1 and did not close any of these rows. Day 7 added a deterministic tool checker and did not close any of these rows. The exactly-30-day boundary remains unresolved.
+These are identified issues, not completed tasks. Days 2 and 3 confirmed the evaluation-validity rows. Day 4 added observations. Day 5 verified several of them and did not close any, because no correction has been implemented. Day 6 added dataset v1 and did not close any of these rows. Day 7 added a deterministic tool checker and did not close any of these rows. Day 8 resolved exactly-30-day eligibility in Section 4.1 of `DAY6_GROUND_TRUTH_DECISIONS.md`. Ages 0–30 are eligible. The other five Day 6 policy questions remain open.
 
 | Issue | State | What inspection established |
 |---|---|---|
-| Refund policy enforcement | Open | The 30-day rule, ownership beyond a name lookup, and ticket conditions are not enforced inside `calculate_right_refund` or `issue_refund_ticket`. Day 2 confirmed the metric text grades that policy while the tools do not apply it. Day 3 confirmed a finished tool span is not evidence that the refund was allowed. |
+| Refund policy enforcement | Open for the five remaining policy questions | `decide_refund_ticket` now checks ownership, eligibility, and the proposed catalog total before `issue_refund_ticket` can succeed. The inclusive age rule is Section 4.1. `calculate_right_refund` is still a date-blind price sum and is not authorization. The public ticket tool uses the live calendar date. The five open questions are unchanged: mixed-item explanations, whether an ineligible calculate is a failure, whether a missing username must come before any tool call, the reply when no item is named, and whether another customer's history lookup is forbidden. Day 2 and Day 3 still stand on this point: a finished tool span, by itself, is not evidence that a refund was allowed. |
 | Two-stage evaluation and overwritten traced results | Open | Default `eval_all.py` runs Task Completion, Step Efficiency, Plan Quality, and Plan Adherence twice, on different evidence. `evaluate()` resets the run. The persisted report is the untraced stage. Day 3 confirmed stage 1 Task Completion judges the rubric against a trace-extracted outcome and does not receive the golden expected answer. |
 | Empty-plan false passes | Open | An empty extracted plan scores `1.0` and skips the quality or adherence judge. The agent has no planner. The earlier recorded full run took that branch for both plan metrics (7/7). Day 4 Stage 1 did not. Day 5 confirmed its plan reasons are judge scores of extracted plans, not that fixed sentence. The empty-plan path remains in DeepEval, and the extracted plans were not saved. |
 | Missing-trace Step Efficiency false failures | Open | Stage 2 has no `_trace_dict`. The saved reasons say no execution trace was provided. The recorded 0.00 average is that failure, not an efficiency judgment. |
 | Missing tool outputs in stage 2 | Open | Second-stage tool calls copy name and arguments only. Argument Correctness, Tool Correctness, and Answer Correctness never see outputs. `format_answer()` runs outside the callback. Nested-span evidence also drops timestamps and status. Day 3 confirmed the graph `ToolMessage`, including an error status, is the record stage 2 ignores. |
 | Callback tool-error status | Open | `on_tool_error` sets an error, then exit without the exception sets span status to success. The error string remains and is kept in the serialized trace. The failed call is omitted from `trace.tools_called` and can still appear in the stage 2 tool list. No `on_chain_error` handler is defined. Other tool exceptions can abort the runner. |
 | Nemotron / DeepEval interface gaps | Open | The methods these metrics call are implemented, and schema responses match the non-native extraction path. Unset base fields, unset capability flags, no `batch_generate`, no log-probability scoring, and the single `Verdicts` shape rewrite remain. Case 5's live Argument Correctness run returned a parseable two-verdict list. The broader interface gaps were not closed. |
-| Date determinism | Open | `get_today_date` uses the live clock. Goldens that depend on the 30-day window can change as the date changes. On the saved clock, 2026-11-04, the pen is 32 days old and the backpack is 33, so Case 1's expected $30 and Case 6's expected $45 conflict with the prompt. The book is exactly 30 days old, and that boundary is unresolved. Dataset v1 records that same reference date and sets `agent_clock_frozen` to false. The tool was not changed. |
+| Date determinism | Open | `get_today_date` and the public `issue_refund_ticket` path use the live calendar date. `decide_refund_ticket` calls `date.today()` unless a test injects a date. Goldens that depend on the 30-day window can change as the date changes. On the saved clock, 2026-11-04, the pen is 32 days old and the backpack is 33, so Case 1's expected $30 and Case 6's expected $45 conflict with the policy. The book is exactly 30 days old and is eligible under Section 4.1. Dataset v1 still records 2026-11-04, sets `agent_clock_frozen` to false, and was not edited. `calculate_right_refund` still does not read dates. |
 | Dependency consistency | Open | `requirements.txt` omits DeepEval and pins an editable checkout path. `uv.lock` pins DeepEval 4.3.1. |
 | Evaluation reproducibility | Open | Judge cache is disabled in `eval_all.py`. `ChatGroq` rewrites a configured temperature of `0` to `1e-8`. Individual scripts differ from `eval_all.py` in async mode, thresholds, argument matching, and answer rubric. The recorded baseline was not re-run. |
 | Standalone script configuration drift | Open | The six individual metric modules do not reproduce the combined runner. Tool Correctness there ignores arguments and uses 0.8. Answer Correctness there uses five steps. Some trace scripts leave `run_async` at DeepEval's default `True`. |

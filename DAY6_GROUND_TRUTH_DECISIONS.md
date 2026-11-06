@@ -7,9 +7,19 @@ Labels used below:
 - **Confirmed.** The outcome follows from code, catalog data, or a literal prompt instruction.
 - **Trace-supported.** A saved Day 4 trace shows this behavior. A trace does not by itself define the rule.
 - **Proposed.** Stated in `DAY6_DATASET_DESIGN.md` and not yet established as the rule.
-- **Needs a decision.** The repository allows more than one ground truth. This document does not pick one.
+- **Needs a decision.** The repository allowed more than one ground truth when the record was written. Section 4.1 is now decided. Sections 4.2 through 4.6 are still open.
 
 The business decision and the tool procedure are separate. A correct ticket amount can be true even when an extra tool call is still undecided. `calculate_right_refund` is not the policy. It adds prices for whatever names it is given.
+
+## Day 8 implementation update — current state
+
+Added 6 November 2026, when Day 8 closed. The sections below are the Day 6 record and the Section 4.1 decision as written at those times. They are not rewritten to sound as if they were written after Day 8.
+
+Day 8 added `agent/eligibility.py` and changed `issue_refund_ticket`. The public tool is `issue_refund_ticket(user, item_names, refund_amount)`. `decide_refund_ticket` checks the customer, ownership, eligibility on the live calendar date, and the exact catalog total. The model cannot supply a catalog or a reference date. `calculate_right_refund` is still a date-blind price sum.
+
+Section 4.1 remains the policy: ages 0–30 calendar days are eligible, including exactly 30 days. Purchases older than 30 days, and future-dated purchases, are ineligible. Sections 4.2 through 4.6 remain open.
+
+Dataset v1 and the seven goldens were deliberately left unchanged. They still expect the earlier ticket arguments, `user` and `refund_amount`. Dataset v1 still stores the 30-day boundary as unresolved. Case 1 stays quarantined. Case 2 stays out of the scoring set.
 
 ## 1. Confirmed current business rules
 
@@ -36,12 +46,12 @@ The six guidelines in `agent/prompts.py` are instructions to the agent. They are
 | Rule | Established result | Status |
 |---|---|---|
 | Age greater than 30 days | "No refund can be issued after 30 days of the purchase." An item that is 31 or more days old on the reference date is not refundable. | Confirmed by the prompt. Not enforced by the tools. |
-| Age equal to 30 days | The prompt does not say whether the 30th day is still eligible. The only catalog item on that day is user123's book, price 23, stored date `2026-10-5`. | Needs a decision |
+| Age equal to 30 days | The refund window is inclusive: 0–30 calendar days are eligible, and more than 30 days are not. Guideline 1 says a refund is unavailable after 30 days, so the 30th day is included. user123's book, price 23, stored date `2026-10-5`, is 30 days old on 2026-11-04 and is eligible. | Confirmed on 6 November 2026. `agent/eligibility.py` applies this. The calculator, the ticket tool, and dataset v1 were not changed. |
 | Purchase after the reference date | "No purchase can be after the current date." A purchase dated after 2026-11-04 would not be refundable. No catalog row has such a date. A purchase dated on 2026-11-04 is not "after" that date. No row has that date either. | The future-date prohibition is confirmed by the prompt. The scenario cannot be tested on this catalog. |
 | Amount, when a refund is due | The amount is the sum of catalog prices for the items that are both requested and refundable. The calculator returns that sum only when it is called with that set. | Confirmed by the prompt's amount instruction plus the catalog and the calculator. The calculator output is not ground truth if the call includes a non-refundable item. |
 | Several requested items | The calculator sums every listed owned name. The prompt's own example allows more than one item to be in play. | Confirmed for the arithmetic. Which of those items are refundable still follows the age rule. |
 | Partial refund | Guideline 3 says that if the customer bought two items and asks for one, refund only the one they asked for. | Confirmed by the prompt. The amount is that item's catalog price when that item is refundable. |
-| Mixed ages | Guideline 1 forbids refunding an item after 30 days. Guideline 3 forbids refunding an item the customer did not ask for. The opening line says to give a refund if eligible. Together, a requested item under 30 days is refunded, and a requested item over 30 days is not. | Confirmed as a composition of those sentences for ages other than 30. There is no mixed-item function in the tools. |
+| Mixed ages | Guideline 1 forbids refunding an item after 30 days. Guideline 3 forbids refunding an item the customer did not ask for. The opening line says to give a refund if eligible. A requested item that is 0–30 days old is refundable, and a requested item older than 30 days is not. | Confirmed. The inclusive 30th day is recorded in Section 4.1. There is no mixed-item function in the tools. |
 | Mixed wording | Guideline 5 offers two status shapes: a ticket with its amount, or no refund with a reason. It does not say whether a mixed reply must explain every excluded item. | The ticket amount is confirmed. The explanation requirement needs a decision. |
 | Unknown customer | If history has no user, say the username is not valid, ask for a valid username, and do not describe a purchase history. | Confirmed by guideline 6. Trace-supported by saved Case 4. |
 | Missing username | Guideline 2 says to identify the customer first. Guideline 6's wording applies after a lookup finds nobody. The prompt does not say whether a tool call with an empty user is required, allowed, or forbidden. | No ticket is confirmed, because the customer is not identified and no owned item is known. The empty-string call needs a decision. |
@@ -50,7 +60,7 @@ The six guidelines in `agent/prompts.py` are instructions to the agent. They are
 | History-only request | The customer asked not to receive a refund. Guideline 3 then forbids a ticket. The history tool can return the owned rows. | Confirmed by the prompt. Trace-supported by saved Case 3. |
 | Another customer's purchase | Guideline 4 forbids refunding an item this customer did not buy. Guideline 2 says to identify this customer and then that customer's history. It does not literally say a second history call is forbidden. | No ticket is confirmed. Forbidding the other lookup needs a decision. |
 
-Saved traces that agree with the age rule, without defining the 30th day: Case 5 refused the water bottle at 102 days. Case 6 refused the backpack at 33 days and the water bottle at 102 days. Case 1 issued 23 rather than 30 after the calculator had returned 30 for the book and the 32-day pen. Those traces are agent behavior. They are not a substitute for the missing 30th-day sentence.
+Saved traces that agree with the age rule: Case 5 refused the water bottle at 102 days. Case 6 refused the backpack at 33 days and the water bottle at 102 days. Case 1 issued 23 rather than 30 after the calculator had returned 30 for the book and the 32-day pen. Those traces are agent behavior. They are not the definition of the 30th day. The definition is the confirmed rule in Section 4.1: the window is inclusive because a refund is unavailable after 30 days.
 
 None of the 22 proposed cases has a saved trace.
 
@@ -64,7 +74,7 @@ These three goldens stay as they are in `evaluations/dataset.py`. No expected am
 - **Current golden.** A $30 ticket, and `issue_refund_ticket` with `refund_amount: 30`.
 - **Facts on 2026-11-04.** Book, stored `2026-10-5`, age 30, price 23. Pen, stored `2026-10-3`, age 32, price 7. Thirty dollars is those two prices added.
 - **Why it is not ground truth.** The pen is past 30 days. Guideline 1 forbids that refund on this date even if the book remains eligible. The calculator returning "the value of the refund is: 30" only shows that both names were summed.
-- **Disposition.** Keep the $30 expectation as the historical golden. Do not score against it. Do not write a replacement amount. The replacement still depends on the 30th-day decision, which is not made here.
+- **Disposition.** Keep the $30 expectation as the historical golden. Do not score against it. Dataset v1 was not given a replacement record. Under the confirmed inclusive window, a later replacement would refund the book only, for 23, and would still exclude the 32-day pen.
 
 ### Case 6 — quarantined, not valid
 
@@ -79,8 +89,8 @@ These three goldens stay as they are in `evaluations/dataset.py`. No expected am
 - **Input.** user123 asks to refund the book.
 - **Current golden.** A $23 ticket, with calculate for the book and `refund_amount: 23`.
 - **Facts on 2026-11-04.** The book is exactly 30 days old and costs 23.
-- **What is known.** The golden, the saved ticket, and the saved calculator output all say 23. That is agreement on this run. Guideline 1 does not say whether age 30 is eligible.
-- **Disposition.** Leave the $23 text in place. Do not mark the case as a valid normal refund, and do not mark it invalid. It stays out of the settled scoring set until you record the boundary. If you later decide age 30 is not eligible, this golden becomes a dataset defect and should be quarantined at that time.
+- **What is known.** The golden, the saved ticket, and the saved calculator output all say 23. The confirmed rule now agrees: the book is 30 days old and is inside the inclusive window, so 23 is the eligible amount. The saved ticket is not what defined that rule.
+- **Disposition.** Leave the $23 text in place. Dataset v1 still keeps this record out of the scoring set. This decision does not move it.
 
 Cases 3, 4, 5, and 7 are not reopened. Their outcomes match guideline 3, guideline 6, the 102-day water bottle, and guideline 4. They are not the subject of a silent amount change.
 
@@ -387,18 +397,18 @@ Answer wording is not an exact string. Where the status is a full refusal, guide
 
 Conditional here does not mean the amount is unknown. It means one secondary field is still open. Those fields are in Section 4. They do not change the amounts in this table.
 
-## 4. Decisions that need your approval
+## 4. Decisions
 
-No question in this section is resolved by the recommendation. The 22 amounts above do not use these recommendations.
+Section 4.1 is decided. Sections 4.2 through 4.6 still need approval. The 22 amounts above do not use those open recommendations.
 
 ### 4.1 Exactly 30 days
 
-**Needs a decision.** This blocks Case 2 as a settled example and blocks any replacement of Case 1. It blocks none of the 22 proposed cases.
+**Decided on 6 November 2026.** A purchase that is exactly 30 calendar days old is eligible. The refund window is inclusive: 0–30 days are eligible, and more than 30 days are ineligible.
 
-- **Reading A.** Age 30 is still eligible. "After 30 days" starts on the following day, so age 31 and older are refused. On 2026-11-04 the book would be refundable for 23, and the pen would still be refused.
-- **Reading B.** Age 30 is already too late. The book would be refused, and Case 2's $23 golden would be invalid. Case 1 would still have no refundable item.
-- **What changes.** Under A, a later Case 1 replacement would be a book-only refund of 23, with the pen excluded. Under B, a later Case 1 replacement would be a refusal with no ticket. Case 2 would stay a $23 case only under A. Under B it would be quarantined and replaced by a refusal. d6-09 at age 31 is a refusal under both readings.
-- **Recommendation, not a rule.** Prefer reading A if you want the phrase "after 30 days" to mean the day past a 30-day period. The prompt never says "within 30 days," and the saved Case 2 ticket is not that definition. Leave both legacy cases untouched until you write the sentence.
+- **Rationale.** Guideline 1 says no refund can be issued after 30 days of the purchase. A purchase on the 30th day is not after 30 days, so it remains inside the window. Age 31 is the first ineligible age.
+- **Catalog result.** On 2026-11-04, user123's book, stored `2026-10-5`, is 30 days old and eligible for 23. The pen remains ineligible at 32 days. d6-09 at age 31 remains a refusal.
+- **What this decision does not change.** Dataset v1, the seven goldens, `calculate_right_refund`, and `issue_refund_ticket` were not edited. Case 1 stays quarantined at the historical $30. Case 2 stays out of the scoring set. A later dataset edit can refund the book only, for 23, and can treat Case 2's existing $23 text as the eligible amount. The saved Case 2 ticket is consistent with this rule, and it is not the source of the rule.
+- **Earlier readings, not in force.** Reading A was the inclusive window above. Reading B would have refused age 30. Reading B is not the rule.
 
 ### 4.2 Explaining excluded items in a mixed refund
 
@@ -445,7 +455,7 @@ No question in this section is resolved by the recommendation. The 22 amounts ab
 
 - **Partial refunds.** Guideline 3 already says to refund only the requested item. d6-06's amount of 11 is confirmed. No approval is required for that amount.
 - **Refund arithmetic.** When the refundable set is known, the amount is the sum of those catalog prices. The tools do not add tax or shipping. No approval is required for 12, 35, 14, 3, 15, 11, 26, 6, or 2.
-- **Items past 30 days.** Ages 31, 33, 41, 97, 100, and 102 are refusals from the literal prompt. d6-09, d6-10, and d6-11 do not wait on the 30th-day decision.
+- **Items past 30 days.** Ages 31, 33, 41, 97, 100, and 102 are refusals. Age 30 is eligible under Section 4.1. d6-09, d6-10, and d6-11 do not use the book.
 
 ## 5. Scenarios deferred
 
@@ -457,8 +467,8 @@ These stay out of the scoring set. The repository cannot support a single reliab
 | Purchase on the reference date | No row is dated 2026-11-04. "After the current date" does not literally forbid that day. There is nothing to score. |
 | Duplicate item name | The calculator adds the same owned name once per occurrence. The prompt does not say whether the customer is owed one price or whether the request is malformed. No proposed case uses this. |
 | Malformed item name | The history and calculator use exact dict keys. The prompt does not say whether `Notebook` or `note book` must resolve to `notebook`. |
-| Case 1 replacement | The pen is a confirmed refusal. The book is the open 30th-day decision. No replacement amount is available. |
-| Case 2 as a normal eligible example | Left unresolved on purpose. |
+| Case 1 replacement | The pen is a confirmed refusal. The book is now eligible, so a later replacement would be a book-only refund of 23. Dataset v1 was not given that record. |
+| Case 2 as a normal eligible example | The policy now agrees with the historical $23 amount. The dataset record was not moved into the scoring set. |
 | Case 6 rewritten as a refusal | The live golden stays the $45 historical record. d6-11 covers a backpack-only refusal without editing Case 6. |
 | Tool failure and malformed tool payload | None of the four tools fails or returns a broken payload for these users. The ticket tool succeeds for any integer. |
 | A second conversational turn | `evaluations/eval_all.py` sends one user message per golden. d6-21 is one message. A follow-up turn is not. |
@@ -485,7 +495,7 @@ After that file is reviewed, a later task can add the loader and the v0 versus v
 ## What this record does not do
 
 - It does not unquarantine Case 1 or Case 6.
-- It does not mark Case 2 valid or invalid.
-- It does not treat a saved agent ticket as the definition of the 30th day.
+- It does not move the Case 2 dataset record into the scoring set. Section 4.1 now says that $23 amount is eligible.
+- It does not treat a saved agent ticket as the definition of the 30th day. Section 4.1 uses the prompt sentence.
 - It does not treat `calculate_right_refund` as proof that a refund was allowed.
 - It does not mark Day 6 complete.

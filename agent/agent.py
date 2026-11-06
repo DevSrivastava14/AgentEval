@@ -15,6 +15,7 @@ from tools import (
 )
 from prompts import agent_system_prompt
 from objects import Answer
+from ticket_outcome import bind_customer_answer
 
 
 # Stage 1: Agent with tools, but no structured response format
@@ -58,6 +59,15 @@ def format_answer(text: str) -> Answer:
     return Answer.model_validate_json(result.content)
 
 
+def customer_answer(messages, non_ticket_text: str | None = None) -> Answer:
+    """Report a ticket only from a confirmed tool result.
+
+    Other turns still use format_answer. Unsupported issuance claims in the
+    assistant prose or in that formatted answer are removed.
+    """
+    return bind_customer_answer(messages, format_answer, non_ticket_text)
+
+
 def run_conversation():
     config = {
         "configurable": {"thread_id": str(uuid4())}
@@ -74,12 +84,8 @@ def run_conversation():
             config=config,
         )
 
-        # Extract the agent's final message
-        final_message = response["messages"][-1]
-        text = final_message.text
-
-        # Second call: convert response into the Answer schema
-        structured_response = format_answer(text)
+        # Ticket outcomes come from the tool messages. Other turns are formatted.
+        structured_response = customer_answer(response["messages"])
 
         print(f"Assistant: {structured_response.answer}")
 

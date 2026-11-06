@@ -8,7 +8,7 @@ sys.path.insert(
     str(Path(__file__).resolve().parents[1] / "agent")
 )
 
-from agent import agent, format_answer
+from agent import agent, customer_answer
 from dataset import dataset
 from model import eval_model
 
@@ -67,12 +67,8 @@ for golden in dataset.goldens:
         },
     )
 
-    # Extract the final assistant message from the agent response.
-    final_message = response["messages"][-1]
-    actual_text = final_message.text
-
-    # Convert the response into your Answer schema.
-    structured_response = format_answer(actual_text)
+    # Ticket outcomes come from the tool messages. Other turns are formatted.
+    structured_response = customer_answer(response["messages"])
 
     # Evaluate the user-facing answer, not the JSON wrapper.
     actual_output = structured_response.answer
