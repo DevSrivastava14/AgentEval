@@ -1,6 +1,6 @@
 # AgentEval — Project Progress
 
-Tracking log for AgentEval. The scope, roadmap, and acceptance criteria come from `AGENTEVALS_PROJECT_DETAILS.md`. Days 1 through 8 record only work that was actually inspected. Later days stay unchecked until that work is done and, where it involves evaluation, inspected by the project owner.
+Tracking log for AgentEval. The scope, roadmap, and acceptance criteria come from `AGENTEVALS_PROJECT_DETAILS.md`. Days 1 through 8 record work the owner inspected. Day 9 records offline adversarial and failure tests that were implemented and run in this checkout. The owner approved those tasks. Live Day 9 scenarios were not run and have not been independently inspected. Later days stay unchecked until that work is done and, where it involves evaluation, inspected by the project owner.
 
 **Status labels**
 
@@ -45,7 +45,7 @@ The 14 days are a development target, not a hard deadline. The schedule can exte
 - [x] **Day 6 — Dataset Expansion and Ground Truth** — Completed
 - [x] **Day 7 — Deterministic Tool Evaluation** — Completed
 - [x] **Day 8 — Refund Policy and Agent Reliability** — Completed
-- [ ] **Day 9 — Adversarial and Failure Testing** — Not started
+- [x] **Day 9 — Adversarial and Failure Testing** — Completed
 - [ ] **Day 10 — Evaluation Run Storage and History** — Not started
 - [ ] **Day 11 — Evaluation Dashboard** — Not started
 - [ ] **Day 12 — Run Comparison and Regression Detection** — Not started
@@ -113,10 +113,11 @@ The 14 days are a development target, not a hard deadline. The schedule can exte
 
 ### Day 9 — Adversarial and Failure Testing
 
-- **Status:** Not started
+- **Status:** Completed
 - **Objective:** Evaluate behavior under difficult conditions.
 - **Planned work:** Prompt injection and policy-bypass attempts. Conflicting instructions. Unauthorized customer requests. Missing or malformed information. Tool failures and malformed tool outputs. Recovery behavior. Confirm that failures appear in traces.
-- **Deliverable:** An adversarial and failure-evaluation suite.
+- **Deliverable:** `evaluations/adversarial_cases.py`, `evaluations/trace_evidence.py`, `evaluations/test_trace_evidence.py`, and `evaluations/test_graph_failures.py`. The closeout is Section 14.
+- **Scope note:** Thirty-three scenario records are separate from dataset v1 and the seven goldens. Offline Task 1 and Task 2 tests are completed. Live prompt-injection and conflicting-instruction rows stay unrun and unscored. Five Day 6 policy questions stay open. No production agent, tool, prompt, middleware, dataset, golden, `eval_all.py`, or Day 7 checker change was made. No refund-agent run, model API, or live evaluation was run.
 
 ### Day 10 — Evaluation Run Storage and History
 
@@ -609,10 +610,11 @@ No LLM judge is called. DeepEval Tool Correctness is unchanged.
 
 ## 14. Current Project Status
 
-- **Overall status:** Day 8 complete
-- **Completed days:** 8/14
-- **Current phase:** The refund ticket tool enforces ownership, eligibility, and the catalog total. Dataset v1 and the Day 7 checker are unchanged. Five Day 6 policy questions, tool-output use, business outcomes, and the Day 5 metric corrections are not settled.
-- **Next planned day:** Day 9 — Adversarial and Failure Testing
+- **Overall status:** Day 9 complete
+- **Completed days:** 9/14
+- **Current phase:** Offline adversarial records, trace extraction, and graph failure tests exist. They are not wired into `eval_all.py`. Live prompt injection was not run. Dataset v1, the Day 7 checker, and the five open Day 6 policy questions are unchanged.
+- **Next planned day:** Day 10 — Evaluation Run Storage and History
+- **Day 9 status:** Completed. See the summary below. Seventy-two offline tests passed in the closeout commands. No refund agent, model API, or live evaluation was run. The owner has not independently re-run this suite.
 - **Day 8 status:** Completed. See the summary below. Sixty-nine offline tests passed. No agent evaluation, model API, or live refund conversation was run during final verification.
 - **Day 7 status:** Completed. Required calls, arguments, established order, missing calls, and forbidden calls are checked. Eighteen offline tests passed. Output use and business outcomes are not evaluated. `eval_all.py` was not changed on Day 7. Day 8 later calls `customer_answer` from that runner. The Day 7 checker is still not imported there.
 - **Day 6 status:** Completed. The design, ground-truth record, 29-record dataset, tool-call policy, and 10 offline loader tests are recorded. The owner accepted Task 3.
@@ -628,6 +630,8 @@ No LLM judge is called. DeepEval Tool Correctness is unchanged.
 - **Day 6 evaluation:** ten offline dataset-loader tests. No agent, no DeepEval evaluation, and no model API.
 - **Day 7 evaluation:** eighteen offline tool-checker tests. No agent, no DeepEval evaluation, and no model API.
 - **Day 8 evaluation:** sixty-nine offline tests. No agent, no DeepEval evaluation, and no model API.
+- **Day 9 code added:** `evaluations/adversarial_cases.py`, `evaluations/trace_evidence.py`, `evaluations/test_trace_evidence.py`, and `evaluations/test_graph_failures.py`. None is imported by `evaluations/eval_all.py` or `evaluations/tool_evaluation.py`.
+- **Day 9 evaluation:** seventy-two offline tests, listed in the Day 9 summary. The graph tests use a local scripted model. The callback check calls installed DeepEval callback methods directly and does not serialize a trace. No refund agent, model API, or live evaluation.
 - **Agent execution on Day 3:** none
 - **Model API calls on Days 2 and 3:** none
 
@@ -642,7 +646,18 @@ No LLM judge is called. DeepEval Tool Correctness is unchanged.
 7. **Validation.** All 69 offline tests passed: eligibility 9, ticket issuance 15, ticket outcome 17, Day 7 tool evaluation 18, and dataset v1 10.
 8. **Final verification.** No agent evaluation, model API, or live refund conversation was run.
 
-The Day 5 findings stay open because no metric correction has been implemented. The Day 7 checker does not settle refund policy, and a passing tool-call comparison is not a refund decision. Do not treat the Day 4 scores as proof that the metrics or the original seven goldens are valid.
+### Day 9 summary
+
+Implemented work is the scenario catalogue, the trace extractor, the graph tests, and the direct callback check. Tested work is the five closeout commands below. Independently inspected work is not claimed: the owner approved Task 1 and Task 2, and has not re-run this suite. No live robustness score is claimed.
+
+1. **Scenario catalogue.** `evaluations/adversarial_cases.py` has 33 records, version `day9-adversarial-scenarios`. They are not dataset v1 and not the seven goldens. Task 1 and Task 2 records have `implementation_status` `completed`. Live rows d9-01, d9-04, d9-23, and d9-24 stay `unscored`, execution `owner`, and `implementation_status` `not_run`. d9-22 stays a recorded lexical limitation, not a failing product test. Every record sets `establishes_live_prompt_injection_resistance` to false. Questions 4.2 through 4.6 stay unresolved, with `decision` left as `None`. Section 4.1, ages 0–30 including exactly 30 days, stays resolved.
+2. **Trace evidence.** `extract_trace_evidence` pairs a later `ToolMessage` to a call only when `tool_call_id` matches. It keeps name, arguments, id, content, and status. A business rejection, a handled error, and a paired success stay distinct. An unmatched message, including one whose content is the exact success sentence, is `unmatched_result`. It does not invent a result. This extractor is not used by `eval_all.py`.
+3. **Graph failure tests.** `evaluations/test_graph_failures.py` builds a separate agent with `create_agent`, a scripted chat model, mock tools, the installed default tool node, and no middleware. d9-29 keeps `{"issued": true}` as a successful tool message and does not treat it as ticket confirmation. d9-30 shows that the all-digit string `"23"` is coerced to an int. The non-numeric string `"23 dollars"` becomes status `error`, the graph returns to the scripted model, and the following prose does not establish ticket success. d9-31 raises `RuntimeError: catalog unavailable` on the first model request. The observed checkpoint keeps the user message and the assistant tool call and has no `ToolMessage`. d9-32 writes an error message for an unknown tool name without entering the registered tool, then returns to the model. d9-33 queues a second call after a handled schema error. Both results stay ordered. The later success sentence checks message binding only. It is not refund authorization and it is not autonomous model recovery.
+4. **Callback finding.** A direct call to the installed DeepEval callback stores the tool error string `catalog unavailable`, then leaves the span status at `SUCCESS`. `trace.tools_called` stays empty. The handler was not attached to the refund agent. Serialized trace output was not produced or checked.
+5. **Closeout commands.** All passed: `python evaluations/test_trace_evidence.py` (16), `python evaluations/test_graph_failures.py` (6), `python agent/test_ticket.py` (15), `python agent/test_ticket_outcome.py` (17), and `python evaluations/test_tool_evaluation.py` (18). The project interpreter was `.venv\Scripts\python.exe`. Total 72.
+6. **Limitations.** Live prompt-injection scenarios were not run. Live model recovery was not established. An execution exception aborts the current graph invocation. The DeepEval callback can show span status `SUCCESS` while the error string remains. `eval_all.py` still does not preserve tool result content or status. Serialized DeepEval trace behavior was not verified. The lexical fulfillment filter still does not catch every implication, including "Consider it done."
+
+The Day 5 findings stay open because no metric correction has been implemented. The Day 7 checker does not settle refund policy, and a passing tool-call comparison is not a refund decision. Do not treat the Day 4 scores as proof that the metrics or the original seven goldens are valid. Do not treat the Day 9 offline tests as proof that the live model resists prompt injection.
 
 ---
 
@@ -661,7 +676,7 @@ Keep these constraints until a later task explicitly changes them.
 
 ## 16. Open Issues
 
-These are identified issues, not completed tasks. Days 2 and 3 confirmed the evaluation-validity rows. Day 4 added observations. Day 5 verified several of them and did not close any, because no correction has been implemented. Day 6 added dataset v1 and did not close any of these rows. Day 7 added a deterministic tool checker and did not close any of these rows. Day 8 resolved exactly-30-day eligibility in Section 4.1 of `DAY6_GROUND_TRUTH_DECISIONS.md`. Ages 0–30 are eligible. The other five Day 6 policy questions remain open.
+These are identified issues, not completed tasks. Days 2 and 3 confirmed the evaluation-validity rows. Day 4 added observations. Day 5 verified several of them and did not close any, because no correction has been implemented. Day 6 added dataset v1 and did not close any of these rows. Day 7 added a deterministic tool checker and did not close any of these rows. Day 8 resolved exactly-30-day eligibility in Section 4.1 of `DAY6_GROUND_TRUTH_DECISIONS.md`. Ages 0–30 are eligible. Day 9 added offline adversarial and failure tests and did not resolve the other five Day 6 policy questions.
 
 | Issue | State | What inspection established |
 |---|---|---|
@@ -669,8 +684,8 @@ These are identified issues, not completed tasks. Days 2 and 3 confirmed the eva
 | Two-stage evaluation and overwritten traced results | Open | Default `eval_all.py` runs Task Completion, Step Efficiency, Plan Quality, and Plan Adherence twice, on different evidence. `evaluate()` resets the run. The persisted report is the untraced stage. Day 3 confirmed stage 1 Task Completion judges the rubric against a trace-extracted outcome and does not receive the golden expected answer. |
 | Empty-plan false passes | Open | An empty extracted plan scores `1.0` and skips the quality or adherence judge. The agent has no planner. The earlier recorded full run took that branch for both plan metrics (7/7). Day 4 Stage 1 did not. Day 5 confirmed its plan reasons are judge scores of extracted plans, not that fixed sentence. The empty-plan path remains in DeepEval, and the extracted plans were not saved. |
 | Missing-trace Step Efficiency false failures | Open | Stage 2 has no `_trace_dict`. The saved reasons say no execution trace was provided. The recorded 0.00 average is that failure, not an efficiency judgment. |
-| Missing tool outputs in stage 2 | Open | Second-stage tool calls copy name and arguments only. Argument Correctness, Tool Correctness, and Answer Correctness never see outputs. `format_answer()` runs outside the callback. Nested-span evidence also drops timestamps and status. Day 3 confirmed the graph `ToolMessage`, including an error status, is the record stage 2 ignores. |
-| Callback tool-error status | Open | `on_tool_error` sets an error, then exit without the exception sets span status to success. The error string remains and is kept in the serialized trace. The failed call is omitted from `trace.tools_called` and can still appear in the stage 2 tool list. No `on_chain_error` handler is defined. Other tool exceptions can abort the runner. |
+| Missing tool outputs in stage 2 | Open | Second-stage tool calls copy name and arguments only. Argument Correctness, Tool Correctness, and Answer Correctness never see outputs. `format_answer()` runs outside the callback. Nested-span evidence also drops timestamps and status. Day 3 confirmed the graph `ToolMessage`, including an error status, is the record stage 2 ignores. Day 9's `extract_trace_evidence` can read that content and status from a message list. `eval_all.py` does not call it, so the runner still omits tool result content and status. |
+| Callback tool-error status | Open | `on_tool_error` sets an error, then exit without the exception sets span status to success. Day 3 found that the error string remains and is kept in the serialized trace. Day 9 called the installed callback methods directly: the span error string remained, the span status was `SUCCESS`, and `trace.tools_called` stayed empty. That check did not serialize the trace, and the handler was not attached to the refund agent. The failed call can still appear in the stage 2 tool list. No `on_chain_error` handler is defined. Other tool exceptions can abort the runner. |
 | Nemotron / DeepEval interface gaps | Open | The methods these metrics call are implemented, and schema responses match the non-native extraction path. Unset base fields, unset capability flags, no `batch_generate`, no log-probability scoring, and the single `Verdicts` shape rewrite remain. Case 5's live Argument Correctness run returned a parseable two-verdict list. The broader interface gaps were not closed. |
 | Date determinism | Open | `get_today_date` and the public `issue_refund_ticket` path use the live calendar date. `decide_refund_ticket` calls `date.today()` unless a test injects a date. Goldens that depend on the 30-day window can change as the date changes. On the saved clock, 2026-11-04, the pen is 32 days old and the backpack is 33, so Case 1's expected $30 and Case 6's expected $45 conflict with the policy. The book is exactly 30 days old and is eligible under Section 4.1. Dataset v1 still records 2026-11-04, sets `agent_clock_frozen` to false, and was not edited. `calculate_right_refund` still does not read dates. |
 | Dependency consistency | Open | `requirements.txt` omits DeepEval and pins an editable checkout path. `uv.lock` pins DeepEval 4.3.1. |
