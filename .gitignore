@@ -19,3 +19,6 @@ stage1_preserved/
 
 # Generated recovery caches, reports, and later judge artifacts
 recovery/
+
+# Local evaluation-run history. The schema and tests stay tracked.
+evaluation_runs/

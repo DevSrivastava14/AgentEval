@@ -2,6 +2,7 @@
 import sys
 import time
 import argparse
+from datetime import date
 from pathlib import Path
 from uuid import uuid4
 
@@ -25,12 +26,39 @@ from deepeval.test_case import (
     ToolCall,
     ToolCallParams,
 )
+from deepeval.test_run.test_run import LATEST_FULL_TEST_RUN_FILE_PATH
 
 if __package__:
     from .dataset import dataset
+    from .eval_persistence import (
+        EvaluationRun,
+        aware_timestamp,
+        commit_run,
+        consume_until_break,
+        default_store_root,
+        new_run_id,
+        plan_cases,
+        prompt_digest,
+        read_export,
+        saved_message,
+        unsaved_message,
+    )
     from .model import eval_model
 else:
     from dataset import dataset
+    from eval_persistence import (
+        EvaluationRun,
+        aware_timestamp,
+        commit_run,
+        consume_until_break,
+        default_store_root,
+        new_run_id,
+        plan_cases,
+        prompt_digest,
+        read_export,
+        saved_message,
+        unsaved_message,
+    )
     from model import eval_model
 
 
@@ -104,6 +132,127 @@ def build_metrics():
     return trace_metrics, single_turn_metrics
 
 
+def _metric_config(metric):
+    record = {"name": metric.__name__, "threshold": metric.threshold}
+    params = getattr(metric, "evaluation_params", None)
+    if params:
+        record["evaluation_params"] = [
+            item.value if hasattr(item, "value") else str(item)
+            for item in params
+        ]
+    steps = getattr(metric, "evaluation_steps", None)
+    if steps:
+        record["evaluation_steps"] = [str(step) for step in steps]
+    return record
+
+
+def _configured_temperature(chat_model):
+    # ChatGroq rewrites a configured temperature of 0 to 1e-8.
+    temperature = chat_model.temperature
+    if temperature == 1e-8:
+        return 0
+    return temperature
+
+
+def _agent_record(chat_model):
+    return {
+        "provider": "groq",
+        "model": chat_model.model_name,
+        "temperature": _configured_temperature(chat_model),
+    }
+
+
+def _formatter_record(chat_model):
+    return {
+        "provider": "groq",
+        "model": chat_model.model_name,
+        "response_format": "json_object",
+    }
+
+
+def _plain_number(value, fallback):
+    if isinstance(value, bool):
+        return fallback
+    if isinstance(value, (int, float)):
+        return value
+    nested = getattr(value, "timeout", None)
+    if isinstance(nested, (int, float)) and not isinstance(nested, bool):
+        return nested
+    return fallback
+
+
+def _judge_record(model):
+    # temperature and max_tokens are the values NemotronEvalModel._generate
+    # sends. They are not stored as attributes on the client.
+    client = model.client
+    timeout = _plain_number(getattr(client, "timeout", None), 180)
+    retries = getattr(client, "max_retries", 3)
+    if isinstance(retries, bool) or not isinstance(retries, int):
+        retries = 3
+    return {
+        "provider": "nvidia",
+        "model": model.model_name,
+        "temperature": 0,
+        "max_tokens": 4096,
+        "timeout_seconds": float(timeout),
+        "max_retries": retries,
+    }
+
+
+def _planned_golden(golden):
+    return {
+        "input": golden.input,
+        "expected_output": golden.expected_output,
+        "expected_tools": [
+            {
+                "name": tool.name,
+                "arguments": tool.input_parameters
+                if isinstance(tool.input_parameters, dict)
+                else {},
+            }
+            for tool in (golden.expected_tools or [])
+        ],
+    }
+
+
+def _stage2_results(evaluation):
+    results = []
+    for item in evaluation.test_results:
+        results.append(
+            {
+                "index": item.index,
+                "input": item.input,
+                "metrics": list(item.metrics_data or []),
+            }
+        )
+    return results
+
+
+def _capture_stage1(recorder, export_finalized):
+    if recorder.needs_stage1_export():
+        recorder.capture_stage1(
+            read_export(LATEST_FULL_TEST_RUN_FILE_PATH),
+            aware_timestamp(),
+            export_finalized=export_finalized,
+        )
+        return
+    recorder.capture_stage1(None, None)
+
+
+def _commit(recorder, timing, pending):
+    try:
+        run = recorder.finish(**timing)
+        path = commit_run(run, default_store_root())
+    except Exception as exc:
+        print(unsaved_message(exc))
+        if pending is not None:
+            raise exc from pending
+        raise
+    print(saved_message(path))
+    if pending is not None:
+        raise pending
+
+
 def main():
     parser = argparse.ArgumentParser(
         description="Run refund-agent evaluations."
@@ -163,74 +312,153 @@ def main():
 
         print("Running all seven evaluation metrics.")
 
-    # Generate responses sequentially.
-    for index, golden in enumerate(goldens, start=1):
+    from models import model as agent_model
+    from prompts import agent_system_prompt
+
+    started_at = aware_timestamp()
+    run_started = time.perf_counter()
+    recorder = EvaluationRun(
+        run_id=new_run_id(),
+        created_at=started_at,
+        started_at=started_at,
+        agent_clock_date=date.today().isoformat(),
+        remaining_only=args.remaining_only,
+        configuration={
+            "use_cache": cache_config.use_cache,
+            "write_cache": cache_config.write_cache,
+            "run_async": async_config.run_async,
+            "inspect_after_run": display_config.inspect_after_run,
+            "metrics": [_metric_config(metric) for metric in metrics_to_run],
+        },
+        agent=_agent_record(agent_model),
+        answer_formatter=_formatter_record(agent_model),
+        judge=_judge_record(eval_model),
+        prompt_sha256=prompt_digest(agent_system_prompt),
+        cases=plan_cases([_planned_golden(golden) for golden in dataset.goldens]),
+    )
+    agent_error = None
+    agent_started = time.perf_counter()
+
+    def _handle_golden(index, golden):
+        nonlocal agent_error
         print(
             f"\nProcessing golden {index}: {golden.input}"
         )
+        thread_id = str(uuid4())
 
-        response = agent.invoke(
-            {
-                "messages": [
-                    {"role": "user", "content": golden.input}
-                ]
-            },
-            config={
-                "configurable": {
-                    "thread_id": str(uuid4())
+        try:
+            response = agent.invoke(
+                {
+                    "messages": [
+                        {"role": "user", "content": golden.input}
+                    ]
                 },
-                "callbacks": [CallbackHandler()],
-            },
-        )
-
-        # Ticket outcomes come from the tool messages. Other turns are formatted.
-        structured_response = customer_answer(response["messages"])
-
-        # Capture tool calls for the tool-related metrics.
-        tools_called = []
-
-        for message in response["messages"]:
-            for tool_call in getattr(message, "tool_calls", []) or []:
-                tools_called.append(
-                    ToolCall(
-                        name=tool_call["name"],
-                        input_parameters=tool_call["args"],
-                    )
-                )
-
-        test_cases.append(
-            LLMTestCase(
-                input=golden.input,
-                actual_output=structured_response.answer,
-                expected_output=golden.expected_output,
-                tools_called=tools_called,
-                expected_tools=golden.expected_tools,
+                config={
+                    "configurable": {
+                        "thread_id": thread_id
+                    },
+                    "callbacks": [CallbackHandler()],
+                },
             )
-        )
+
+            # Ticket outcomes come from the tool messages. Other turns are formatted.
+            structured_response = customer_answer(response["messages"])
+
+            # Capture tool calls for the tool-related metrics.
+            stored_tools = []
+            tools_called = []
+
+            for message in response["messages"]:
+                for tool_call in getattr(message, "tool_calls", []) or []:
+                    stored_tools.append(
+                        {
+                            "name": tool_call["name"],
+                            "arguments": tool_call["args"],
+                        }
+                    )
+                    tools_called.append(
+                        ToolCall(
+                            name=tool_call["name"],
+                            input_parameters=tool_call["args"],
+                        )
+                    )
+
+            test_cases.append(
+                LLMTestCase(
+                    input=golden.input,
+                    actual_output=structured_response.answer,
+                    expected_output=golden.expected_output,
+                    tools_called=tools_called,
+                    expected_tools=golden.expected_tools,
+                )
+            )
+            recorder.seal(
+                index - 1,
+                thread_id=thread_id,
+                answer=structured_response.answer,
+                conversation=structured_response.conversation,
+                messages=response["messages"],
+                tools_called=stored_tools,
+            )
+        except Exception as exc:
+            recorder.fail_agent(index - 1, exc)
+            agent_error = exc
+            return False
 
         # Optional pacing between agent requests.
         time.sleep(1)
+        return True
 
-    if not test_cases:
+    # True only after evals_iterator passes its yield loop and writes the export.
+    iterator_finalized = consume_until_break(goldens, _handle_golden)
+
+    agent_seconds = round(time.perf_counter() - agent_started, 6)
+
+    if agent_error is None and not test_cases:
         print("No test cases found. Nothing to evaluate.")
         return
 
-    print(
-        f"\nStarting evaluation: {len(metrics_to_run)} metrics, "
-        f"{len(test_cases)} test cases."
-    )
+    # Read the stage-1 file before evaluate() overwrites it.
+    # An interrupted iterator has not written this run's export.
+    _capture_stage1(recorder, iterator_finalized)
 
-    evaluate(
-        test_cases=test_cases,
-        metrics=metrics_to_run,
-        async_config=async_config,
-        cache_config=cache_config,
-        display_config=display_config,
-    )
+    judge_error = None
+    judge_seconds = None
+    if agent_error is None:
+        print(
+            f"\nStarting evaluation: {len(metrics_to_run)} metrics, "
+            f"{len(test_cases)} test cases."
+        )
+        judge_started = time.perf_counter()
+        try:
+            evaluation = evaluate(
+                test_cases=test_cases,
+                metrics=metrics_to_run,
+                async_config=async_config,
+                cache_config=cache_config,
+                display_config=display_config,
+            )
+            recorder.apply_stage2(_stage2_results(evaluation))
+        except Exception as exc:
+            recorder.fail_judge(exc)
+            judge_error = exc
+        judge_seconds = round(time.perf_counter() - judge_started, 6)
 
-    print(
-        f"\nEvaluation completed for {len(test_cases)} test cases "
-        f"across {len(metrics_to_run)} metrics."
+    if agent_error is None and judge_error is None:
+        print(
+            f"\nEvaluation completed for {len(test_cases)} test cases "
+            f"across {len(metrics_to_run)} metrics."
+        )
+
+    _commit(
+        recorder,
+        {
+            "finished_at": aware_timestamp(),
+            "agent_seconds": agent_seconds,
+            "judge_seconds": judge_seconds,
+            "total_seconds": round(time.perf_counter() - run_started, 6),
+        },
+        agent_error or judge_error,
     )
 
 
