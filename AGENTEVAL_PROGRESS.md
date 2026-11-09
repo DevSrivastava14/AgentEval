@@ -1,6 +1,6 @@
 # AgentEval — Project Progress
 
-Tracking log for AgentEval. The scope, roadmap, and acceptance criteria come from `AGENTEVALS_PROJECT_DETAILS.md`. Days 1 through 8 record work the owner inspected. Day 9 records offline adversarial and failure tests that were implemented and run in this checkout. The owner approved those tasks. Live Day 9 scenarios were not run and have not been independently inspected. Later days stay unchecked until that work is done and, where it involves evaluation, inspected by the project owner.
+Tracking log for AgentEval. The scope, roadmap, and acceptance criteria come from `AGENTEVALS_PROJECT_DETAILS.md`. Days 1 through 8 record work the owner inspected. Day 9 records offline adversarial and failure tests that were implemented and run in this checkout. The owner approved those tasks. Live Day 9 scenarios were not run and have not been independently inspected. Day 10 records the JSON run store and its integration into the existing runner. No live evaluation was run for Day 10. Later days stay unchecked until that work is done and, where it involves evaluation, inspected by the project owner.
 
 **Status labels**
 
@@ -46,7 +46,7 @@ The 14 days are a development target, not a hard deadline. The schedule can exte
 - [x] **Day 7 — Deterministic Tool Evaluation** — Completed
 - [x] **Day 8 — Refund Policy and Agent Reliability** — Completed
 - [x] **Day 9 — Adversarial and Failure Testing** — Completed
-- [ ] **Day 10 — Evaluation Run Storage and History** — Not started
+- [x] **Day 10 — Evaluation Run Storage and History** — Completed
 - [ ] **Day 11 — Evaluation Dashboard** — Not started
 - [ ] **Day 12 — Run Comparison and Regression Detection** — Not started
 - [ ] **Day 13 — Engineering Quality and Reproducibility** — Not started
@@ -121,11 +121,11 @@ The 14 days are a development target, not a hard deadline. The schedule can exte
 
 ### Day 10 — Evaluation Run Storage and History
 
-- **Status:** Not started
+- **Status:** Completed
 - **Objective:** Make evaluation results reproducible and inspectable.
 - **Planned work:** Define an evaluation-run schema. Record model and dataset versions. Store aggregate and individual results. Preserve relevant traces. Store errors and evaluation metadata. Choose a lightweight persistence mechanism only if history needs it.
-- **Deliverable:** Reproducible evaluation-run artifacts and history.
-- **Scope note:** A run should be able to record its ID, time, agent model and provider, evaluation model and provider, prompt version, dataset version, configuration, thresholds, per-case and aggregate results, failures, traces, duration, and relevant errors. SQLite or structured JSON are acceptable if persistence is needed. A database is not added for appearance. Agent and evaluator models stay independently configurable, and a comparison must not silently change either model.
+- **Deliverable:** `evaluations/run_store.py`, `evaluations/eval_persistence.py`, their offline tests, and the `eval_all.py` integration. The closeout is Section 14.
+- **Scope note:** Runs are JSON files under `evaluation_runs/`, which is gitignored. The schema is `agenteval-run-v1`. There is no database. The original seven goldens, metric configuration, and dataset v1 file were not changed. No live evaluation was run. A full run that seals a case and has no stage-1 export file is not saved, because a rejected stage 1 needs the real SHA-256 of export bytes.
 
 ### Day 11 — Evaluation Dashboard
 
@@ -610,10 +610,11 @@ No LLM judge is called. DeepEval Tool Correctness is unchanged.
 
 ## 14. Current Project Status
 
-- **Overall status:** Day 9 complete
-- **Completed days:** 9/14
-- **Current phase:** Offline adversarial records, trace extraction, and graph failure tests exist. They are not wired into `eval_all.py`. Live prompt injection was not run. Dataset v1, the Day 7 checker, and the five open Day 6 policy questions are unchanged.
-- **Next planned day:** Day 10 — Evaluation Run Storage and History
+- **Overall status:** Day 10 complete
+- **Completed days:** 10/14
+- **Current phase:** Evaluation runs can be stored as validated JSON. The runner still evaluates the original seven goldens. Dataset v1 is not the live dataset. Live prompt injection was not run. The Day 7 checker and the five open Day 6 policy questions are unchanged.
+- **Next planned day:** Day 11 — Evaluation Dashboard
+- **Day 10 status:** Completed. See the summary below. One hundred twenty-four offline tests passed before the Day 10 commit. No refund agent, model API, or live evaluation was run.
 - **Day 9 status:** Completed. See the summary below. Seventy-two offline tests passed in the closeout commands. No refund agent, model API, or live evaluation was run. The owner has not independently re-run this suite.
 - **Day 8 status:** Completed. See the summary below. Sixty-nine offline tests passed. No agent evaluation, model API, or live refund conversation was run during final verification.
 - **Day 7 status:** Completed. Required calls, arguments, established order, missing calls, and forbidden calls are checked. Eighteen offline tests passed. Output use and business outcomes are not evaluated. `eval_all.py` was not changed on Day 7. Day 8 later calls `customer_answer` from that runner. The Day 7 checker is still not imported there.
@@ -657,6 +658,19 @@ Implemented work is the scenario catalogue, the trace extractor, the graph tests
 5. **Closeout commands.** All passed: `python evaluations/test_trace_evidence.py` (16), `python evaluations/test_graph_failures.py` (6), `python agent/test_ticket.py` (15), `python agent/test_ticket_outcome.py` (17), and `python evaluations/test_tool_evaluation.py` (18). The project interpreter was `.venv\Scripts\python.exe`. Total 72.
 6. **Limitations.** Live prompt-injection scenarios were not run. Live model recovery was not established. An execution exception aborts the current graph invocation. The DeepEval callback can show span status `SUCCESS` while the error string remains. `eval_all.py` still does not preserve tool result content or status. Serialized DeepEval trace behavior was not verified. The lexical fulfillment filter still does not catch every implication, including "Consider it done."
 
+### Day 10 summary
+
+Implemented work is the run store, the runner integration, and the interrupted-iterator correction. Tested work is the offline suite below. No live evaluation was run, and no live score is claimed.
+
+1. **Persistence architecture.** `evaluations/run_store.py` is independent of the refund agent, DeepEval, and model clients. `evaluations/eval_persistence.py` builds one record from answers, tool evidence, stage-1 bytes, and stage-2 verdicts the runner already collected. `evaluations/eval_all.py` calls it. The store root is `evaluation_runs/` at the repository root. That directory is gitignored. The schema and tests stay tracked.
+2. **Schema and validation.** The schema version is `agenteval-run-v1`. A run has exactly seven cases for dataset id `original-seven-goldens`. `dataset_v1_used` is false and `prompt.version` is null. The prompt is stored only as a SHA-256. Case statuses are `not_run`, `agent_failed`, `agent_completed`, `judge_failed`, and `completed`. Run statuses are `completed`, `partial`, and `failed`. Sealed cases must form a prefix. Stage-1 and stage-2 metric names, thresholds, ordinals, and timestamps are checked. Bools are rejected where an integer is required. `reasoning_content` is rejected anywhere in the record. `validate_run` recomputes aggregates and rejects a mismatch.
+3. **Atomic files and the index.** A run is written to `name.json.tmp`, flushed, fsynced, and then `os.replace`d into `name.json`. The index is rewritten after the run file. A missing, corrupt, or stale index is rebuilt by scanning run files. A corrupt index is renamed `index.corrupt-<utc-timestamp>.json`. An existing run id is refused. `*.json.tmp` files are not treated as runs.
+4. **Stage 1 and Stage 2.** Stage-1 association reads the bytes of `.deepeval/.latest_run_full.json` and binds them by ordered inputs, the four trace-metric names, and a time window of two seconds around the run. Tool-name mismatch is recorded as `differ` and still attaches. Stage-2 verdicts are copied from `EvaluationResult` and are not recomputed. The two stages stay in separate lists. Aggregates do not average them together, and a missing score stays null.
+5. **Partial runs and failures.** A case is sealed only after both `agent.invoke` and `customer_answer` return. `extract_trace_evidence` then keeps the tool name, arguments, content, and status on that sealed case. An agent exception marks that case `agent_failed`, leaves later cases `not_run`, and skips the judge. A judge exception keeps sealed answers, tool evidence, and any attached stage 1, and leaves stage 2 empty. If saving fails, the runner prints `Evaluation run was not saved` and does not describe the run as saved. When an agent or judge error and a save error both exist, the save error is raised with the original error as its cause.
+6. **Interrupted generator.** `dataset.evals_iterator()` writes the stage-1 file only after its own yield loop, in `wrap_up_test_run`. The runner keeps that generator in `goldens`. A `break` leaves it suspended, so Python does not run the write. The runner closes a suspended generator before it reads the file. Closure does not run the write. A completed iterator can still attach the export. An interrupted full run that finds a file stores `rejected` with reason `iterator_not_finalized` and the SHA-256 of those bytes, and does not copy that file's scores. `--remaining-only` does not read a stage-1 file and stores `not_applicable`.
+7. **Offline coverage.** Before the Day 10 commit, all 124 tests passed and no suite failed: `evaluations/test_eval_persistence.py` 20, `evaluations/test_run_store.py` 13, `evaluations/test_trace_evidence.py` 16, `evaluations/test_graph_failures.py` 6, `evaluations/test_tool_evaluation.py` 18, `evaluations/test_dataset_v1.py` 10, `agent/test_ticket.py` 15, `agent/test_ticket_outcome.py` 17, and `agent/test_eligibility.py` 9. The project interpreter was `.venv\Scripts\python.exe`. No refund agent, model API, or live evaluation was run.
+8. **Accepted limitation.** A full run that has sealed at least one case, and whose stage-1 iterator did not leave an export file, is not saved. The schema requires a real SHA-256 before a sealed full run can reject stage 1. The runner does not invent that hash. Sealed answers remain only in memory, and the runner reports that the run was not saved. A pre-existing export is hashed and rejected instead, so those answers can be saved without attaching the other run's scores.
+
 The Day 5 findings stay open because no metric correction has been implemented. The Day 7 checker does not settle refund policy, and a passing tool-call comparison is not a refund decision. Do not treat the Day 4 scores as proof that the metrics or the original seven goldens are valid. Do not treat the Day 9 offline tests as proof that the live model resists prompt injection.
 
 ---
@@ -676,7 +690,7 @@ Keep these constraints until a later task explicitly changes them.
 
 ## 16. Open Issues
 
-These are identified issues, not completed tasks. Days 2 and 3 confirmed the evaluation-validity rows. Day 4 added observations. Day 5 verified several of them and did not close any, because no correction has been implemented. Day 6 added dataset v1 and did not close any of these rows. Day 7 added a deterministic tool checker and did not close any of these rows. Day 8 resolved exactly-30-day eligibility in Section 4.1 of `DAY6_GROUND_TRUTH_DECISIONS.md`. Ages 0–30 are eligible. Day 9 added offline adversarial and failure tests and did not resolve the other five Day 6 policy questions.
+These are identified issues, not completed tasks. Days 2 and 3 confirmed the evaluation-validity rows. Day 4 added observations. Day 5 verified several of them and did not close any, because no correction has been implemented. Day 6 added dataset v1 and did not close any of these rows. Day 7 added a deterministic tool checker and did not close any of these rows. Day 8 resolved exactly-30-day eligibility in Section 4.1 of `DAY6_GROUND_TRUTH_DECISIONS.md`. Ages 0–30 are eligible. Day 9 added offline adversarial and failure tests and did not resolve the other five Day 6 policy questions. Day 10 added JSON run storage and did not resolve those questions.
 
 | Issue | State | What inspection established |
 |---|---|---|
@@ -684,7 +698,7 @@ These are identified issues, not completed tasks. Days 2 and 3 confirmed the eva
 | Two-stage evaluation and overwritten traced results | Open | Default `eval_all.py` runs Task Completion, Step Efficiency, Plan Quality, and Plan Adherence twice, on different evidence. `evaluate()` resets the run. The persisted report is the untraced stage. Day 3 confirmed stage 1 Task Completion judges the rubric against a trace-extracted outcome and does not receive the golden expected answer. |
 | Empty-plan false passes | Open | An empty extracted plan scores `1.0` and skips the quality or adherence judge. The agent has no planner. The earlier recorded full run took that branch for both plan metrics (7/7). Day 4 Stage 1 did not. Day 5 confirmed its plan reasons are judge scores of extracted plans, not that fixed sentence. The empty-plan path remains in DeepEval, and the extracted plans were not saved. |
 | Missing-trace Step Efficiency false failures | Open | Stage 2 has no `_trace_dict`. The saved reasons say no execution trace was provided. The recorded 0.00 average is that failure, not an efficiency judgment. |
-| Missing tool outputs in stage 2 | Open | Second-stage tool calls copy name and arguments only. Argument Correctness, Tool Correctness, and Answer Correctness never see outputs. `format_answer()` runs outside the callback. Nested-span evidence also drops timestamps and status. Day 3 confirmed the graph `ToolMessage`, including an error status, is the record stage 2 ignores. Day 9's `extract_trace_evidence` can read that content and status from a message list. `eval_all.py` does not call it, so the runner still omits tool result content and status. |
+| Missing tool outputs in stage 2 | Open | Second-stage tool calls copy name and arguments only. Argument Correctness, Tool Correctness, and Answer Correctness never see outputs. `format_answer()` runs outside the callback. Nested-span evidence also drops timestamps and status. Day 3 confirmed the graph `ToolMessage`, including an error status, is the record stage 2 ignores. Day 9's `extract_trace_evidence` can read that content and status from a message list. Day 10 stores that evidence on a sealed case. The DeepEval stage-2 `ToolCall` list still copies name and arguments only. |
 | Callback tool-error status | Open | `on_tool_error` sets an error, then exit without the exception sets span status to success. Day 3 found that the error string remains and is kept in the serialized trace. Day 9 called the installed callback methods directly: the span error string remained, the span status was `SUCCESS`, and `trace.tools_called` stayed empty. That check did not serialize the trace, and the handler was not attached to the refund agent. The failed call can still appear in the stage 2 tool list. No `on_chain_error` handler is defined. Other tool exceptions can abort the runner. |
 | Nemotron / DeepEval interface gaps | Open | The methods these metrics call are implemented, and schema responses match the non-native extraction path. Unset base fields, unset capability flags, no `batch_generate`, no log-probability scoring, and the single `Verdicts` shape rewrite remain. Case 5's live Argument Correctness run returned a parseable two-verdict list. The broader interface gaps were not closed. |
 | Date determinism | Open | `get_today_date` and the public `issue_refund_ticket` path use the live calendar date. `decide_refund_ticket` calls `date.today()` unless a test injects a date. Goldens that depend on the 30-day window can change as the date changes. On the saved clock, 2026-11-04, the pen is 32 days old and the backpack is 33, so Case 1's expected $30 and Case 6's expected $45 conflict with the policy. The book is exactly 30 days old and is eligible under Section 4.1. Dataset v1 still records 2026-11-04, sets `agent_clock_frozen` to false, and was not edited. `calculate_right_refund` still does not read dates. |
