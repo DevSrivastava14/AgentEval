@@ -165,7 +165,9 @@ class RefundTicketTests(unittest.TestCase):
         self.assertIn("item_names must contain only those explicitly requested names", agent_system_prompt)
         self.assertIn("issue_refund_ticket(user, item_names, refund_amount)", agent_system_prompt)
         source = (AGENT_DIR / "tools.py").read_text(encoding="utf-8")
-        self.assertIn("date.today()", source)
+        clock_source = (AGENT_DIR / "clock.py").read_text(encoding="utf-8")
+        self.assertIn("current_agent_date()", source)
+        self.assertIn("return date.today()", clock_source)
         self.assertNotIn("2026-11-04", source)
         self.assertEqual(_tool_func(get_today_date)(), date.today().isoformat())
         summed = _tool_func(calculate_right_refund)(

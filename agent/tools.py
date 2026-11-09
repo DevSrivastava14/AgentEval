@@ -5,6 +5,7 @@ import logging
 from objects import PurchaseItem
 from datetime import date
 
+from clock import current_agent_date
 from eligibility import ELIGIBLE, evaluate_refund_eligibility, is_calendar_date
 
 load_dotenv()
@@ -54,9 +55,10 @@ def decide_refund_ticket(
 ):
     """Validate one ticket request. The public tool does not expose the date or catalog.
 
-    `reference_date` defaults to `date.today()`. Tests may inject a date and a
-    catalog. Duplicate names are rejected without choosing whether one price
-    or two would be owed.
+    When `reference_date` is omitted, the date is the active agent clock.
+    That clock is `date.today()` unless an evaluation run set it. Tests may
+    inject a date and a catalog. Duplicate names are rejected without choosing
+    whether one price or two would be owed.
     """
     if not isinstance(user, str):
         return _reject_ticket("invalid_arguments", detail="user")
@@ -71,7 +73,7 @@ def decide_refund_ticket(
     if len(item_names) != len(set(item_names)):
         return _reject_ticket("duplicate_item_name")
 
-    when = date.today() if reference_date is None else reference_date
+    when = current_agent_date() if reference_date is None else reference_date
     if not is_calendar_date(when):
         return _reject_ticket("invalid_arguments", detail="reference_date")
     eligibility = evaluate_refund_eligibility(
@@ -132,7 +134,7 @@ def get_today_date() -> str:
     This tool takes no arguments
     only use if a user exist and an item is present for refund"""
     logging.info(f"using the date tool")
-    return date.today().isoformat()
+    return current_agent_date().isoformat()
 
 # print(get_user_purchase_history.invoke("user123"))
 # print(get_today_date.invoke("user123"))

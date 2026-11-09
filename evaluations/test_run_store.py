@@ -127,6 +127,7 @@ def _case(ordinal, status, verdicts, *, stage1=None, evidence=None, answer="The 
     sealed = status in {"agent_completed", "judge_failed", "completed"}
     return {
         "ordinal": ordinal,
+        "record_id": None,
         "case_status": status,
         "input": f"refund case {ordinal}",
         "expected_output": "expected answer",
@@ -219,8 +220,10 @@ def _shell(cases, *, status, remaining_only, stage1, failure, created_at=None, r
         "agent_clock_date": "2026-11-09",
         "dataset": {
             "id": "original-seven-goldens",
+            "version": None,
             "case_count": len(cases),
             "dataset_v1_used": False,
+            "reference_date": None,
         },
         "agent": {"provider": "groq", "model": "openai/gpt-oss-120b", "temperature": 0},
         "answer_formatter": {

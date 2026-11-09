@@ -160,8 +160,11 @@ class RefundEligibilityTests(unittest.TestCase):
 
     def test_live_date_tool_and_calculator_are_unchanged(self):
         source = (AGENT_DIR / "tools.py").read_text(encoding="utf-8")
+        clock_source = (AGENT_DIR / "clock.py").read_text(encoding="utf-8")
         calculator = source.split("def calculate_right_refund", 1)[1].split("\ndef decide_refund_ticket", 1)[0]
-        self.assertIn("return date.today().isoformat()", source)
+        self.assertIn("return current_agent_date().isoformat()", source)
+        self.assertIn("return date.today()", clock_source)
+        self.assertNotIn("2026-11-04", source)
         self.assertNotIn("evaluate_refund_eligibility", calculator)
         self.assertNotIn("date", calculator)
         self.assertEqual(_tool_func(get_today_date)(), date.today().isoformat())

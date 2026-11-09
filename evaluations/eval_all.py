@@ -9,6 +9,7 @@ from uuid import uuid4
 from dotenv import load_dotenv
 
 from deepeval import evaluate
+from deepeval.dataset import EvaluationDataset, Golden
 from deepeval.evaluate import AsyncConfig, CacheConfig, DisplayConfig
 from deepeval.integrations.langchain import CallbackHandler
 from deepeval.metrics import (
@@ -43,6 +44,15 @@ if __package__:
         saved_message,
         unsaved_message,
     )
+    from .dataset_v1_plan import V1_DATASET_ID, scoring_case_plans
+    from .execution_order import (
+        LLMCallGate,
+        drive_case,
+        drive_stage2,
+        lock_metrics_synchronous,
+        require_synchronous_runner,
+    )
+    from .run_store import DATASET_ID, DATASET_PLANS
     from .model import eval_model
 else:
     from dataset import dataset
@@ -59,6 +69,15 @@ else:
         saved_message,
         unsaved_message,
     )
+    from dataset_v1_plan import V1_DATASET_ID, scoring_case_plans
+    from execution_order import (
+        LLMCallGate,
+        drive_case,
+        drive_stage2,
+        lock_metrics_synchronous,
+        require_synchronous_runner,
+    )
+    from run_store import DATASET_ID, DATASET_PLANS
     from model import eval_model
 
 
@@ -80,21 +99,25 @@ def build_metrics():
             model=eval_model,
             task=SUCCESSFUL_TASK_DESCRIPTION,
             include_reason=True,
+            async_mode=False,
         ),
         StepEfficiencyMetric(
             threshold=0.8,
             model=eval_model,
             include_reason=True,
+            async_mode=False,
         ),
         PlanQualityMetric(
             threshold=0.8,
             model=eval_model,
             include_reason=True,
+            async_mode=False,
         ),
         PlanAdherenceMetric(
             threshold=0.8,
             model=eval_model,
             include_reason=True,
+            async_mode=False,
         ),
     ]
 
@@ -110,9 +133,11 @@ def build_metrics():
             model=eval_model,
             include_reason=True,
             evaluation_params=[ToolCallParams.INPUT_PARAMETERS],
+            async_mode=False,
         ),
         GEval(
             name="Answer Correctness",
+            async_mode=False,
             evaluation_params=[
                 SingleTurnParams.INPUT,
                 SingleTurnParams.ACTUAL_OUTPUT,
@@ -199,6 +224,21 @@ def _judge_record(model):
     }
 
 
+def _golden_from_plan(plan):
+    return Golden(
+        input=plan["input"],
+        expected_output=plan["expected_output"],
+        expected_tools=[
+            ToolCall(
+                name=tool["name"],
+                input_parameters=tool["arguments"],
+            )
+            for tool in plan["expected_tools"]
+        ],
+        additional_metadata={"record_id": plan["record_id"]},
+    )
+
+
 def _planned_golden(golden):
     return {
         "input": golden.input,
@@ -265,6 +305,14 @@ def main():
             "and Answer Correctness."
         ),
     )
+    parser.add_argument(
+        "--dataset-v1",
+        action="store_true",
+        help=(
+            "Evaluate the 26 dataset v1 scoring records. "
+            "The original seven goldens stay unchanged."
+        ),
+    )
     args = parser.parse_args()
 
     load_dotenv()
@@ -275,8 +323,10 @@ def main():
     )
 
     from agent import agent, customer_answer
+    from clock import use_agent_clock
 
     trace_metrics, single_turn_metrics = build_metrics()
+    lock_metrics_synchronous(trace_metrics + single_turn_metrics)
 
     cache_config = CacheConfig(
         use_cache=False,
@@ -288,12 +338,27 @@ def main():
     async_config = AsyncConfig(
         run_async=False,
     )
+    require_synchronous_runner(async_config.run_async)
 
     test_cases = []
+    if args.dataset_v1:
+        plans = scoring_case_plans()
+        source_goldens = [_golden_from_plan(plan) for plan in plans]
+        record_ids = [plan["record_id"] for plan in plans]
+        dataset_plan = DATASET_PLANS[V1_DATASET_ID]
+        print(
+            f"Running dataset {V1_DATASET_ID} version {dataset_plan['version']}: "
+            f"{len(source_goldens)} scoring records."
+        )
+        print("The original seven goldens are not this run.")
+    else:
+        source_goldens = dataset.goldens
+        record_ids = None
+        dataset_plan = DATASET_PLANS[DATASET_ID]
 
     if args.remaining_only:
         # Skip trace evaluation and run only the remaining three metrics.
-        goldens = dataset.goldens
+        goldens = source_goldens
         metrics_to_run = single_turn_metrics
 
         print(
@@ -302,7 +367,12 @@ def main():
         )
     else:
         # Preserve the original trace-evaluation workflow.
-        goldens = dataset.evals_iterator(
+        iterator_source = (
+            EvaluationDataset(goldens=source_goldens)
+            if args.dataset_v1
+            else dataset
+        )
+        goldens = iterator_source.evals_iterator(
             metrics=trace_metrics,
             cache_config=cache_config,
             display_config=display_config,
@@ -321,8 +391,16 @@ def main():
         run_id=new_run_id(),
         created_at=started_at,
         started_at=started_at,
-        agent_clock_date=date.today().isoformat(),
+        agent_clock_date=(
+            date.today().isoformat()
+            if dataset_plan["reference_date"] is None
+            else dataset_plan["reference_date"]
+        ),
         remaining_only=args.remaining_only,
+        dataset_id=V1_DATASET_ID if args.dataset_v1 else DATASET_ID,
+        dataset_version=dataset_plan["version"],
+        dataset_v1_used=dataset_plan["dataset_v1_used"],
+        dataset_reference_date=dataset_plan["reference_date"],
         configuration={
             "use_cache": cache_config.use_cache,
             "write_cache": cache_config.write_cache,
@@ -334,10 +412,14 @@ def main():
         answer_formatter=_formatter_record(agent_model),
         judge=_judge_record(eval_model),
         prompt_sha256=prompt_digest(agent_system_prompt),
-        cases=plan_cases([_planned_golden(golden) for golden in dataset.goldens]),
+        cases=plan_cases(
+            [_planned_golden(golden) for golden in source_goldens],
+            record_ids,
+        ),
     )
     agent_error = None
     agent_started = time.perf_counter()
+    llm_calls = LLMCallGate()
 
     def _handle_golden(index, golden):
         nonlocal agent_error
@@ -347,22 +429,23 @@ def main():
         thread_id = str(uuid4())
 
         try:
-            response = agent.invoke(
-                {
-                    "messages": [
-                        {"role": "user", "content": golden.input}
-                    ]
-                },
-                config={
-                    "configurable": {
-                        "thread_id": thread_id
+            response, structured_response = drive_case(
+                llm_calls,
+                lambda: agent.invoke(
+                    {
+                        "messages": [
+                            {"role": "user", "content": golden.input}
+                        ]
                     },
-                    "callbacks": [CallbackHandler()],
-                },
+                    config={
+                        "configurable": {
+                            "thread_id": thread_id
+                        },
+                        "callbacks": [CallbackHandler()],
+                    },
+                ),
+                lambda agent_response: customer_answer(agent_response["messages"]),
             )
-
-            # Ticket outcomes come from the tool messages. Other turns are formatted.
-            structured_response = customer_answer(response["messages"])
 
             # Capture tool calls for the tool-related metrics.
             stored_tools = []
@@ -410,7 +493,14 @@ def main():
         return True
 
     # True only after evals_iterator passes its yield loop and writes the export.
-    iterator_finalized = consume_until_break(goldens, _handle_golden)
+    def _consume_agent():
+        return consume_until_break(goldens, _handle_golden)
+
+    if dataset_plan["reference_date"] is None:
+        iterator_finalized = _consume_agent()
+    else:
+        with use_agent_clock(date.fromisoformat(dataset_plan["reference_date"])):
+            iterator_finalized = _consume_agent()
 
     agent_seconds = round(time.perf_counter() - agent_started, 6)
 
@@ -431,12 +521,15 @@ def main():
         )
         judge_started = time.perf_counter()
         try:
-            evaluation = evaluate(
-                test_cases=test_cases,
-                metrics=metrics_to_run,
-                async_config=async_config,
-                cache_config=cache_config,
-                display_config=display_config,
+            evaluation = drive_stage2(
+                llm_calls,
+                lambda: evaluate(
+                    test_cases=test_cases,
+                    metrics=metrics_to_run,
+                    async_config=async_config,
+                    cache_config=cache_config,
+                    display_config=display_config,
+                ),
             )
             recorder.apply_stage2(_stage2_results(evaluation))
         except Exception as exc:

@@ -15,7 +15,7 @@ from pathlib import Path
 if __package__:
     from .run_store import (
         DATASET_ID,
-        PLANNED_CASES,
+        DATASET_PLANS,
         SCHEMA_VERSION,
         SEALED_STATUSES,
         associate_stage1,
@@ -29,7 +29,7 @@ if __package__:
 else:
     from run_store import (
         DATASET_ID,
-        PLANNED_CASES,
+        DATASET_PLANS,
         SCHEMA_VERSION,
         SEALED_STATUSES,
         associate_stage1,
@@ -132,13 +132,16 @@ def commit_run(run: dict, root: Path | str) -> Path:
     return save_run(run, root)
 
 
-def plan_cases(goldens: list[dict]) -> list[dict]:
+def plan_cases(goldens: list[dict], record_ids: list[str] | None = None) -> list[dict]:
     """One not-run slot per golden, in the dataset's order."""
+    if record_ids is not None and len(record_ids) != len(goldens):
+        raise InvalidRunRecord("record ids must match the case list")
     cases = []
     for ordinal, golden in enumerate(goldens):
         cases.append(
             {
                 "ordinal": ordinal,
+                "record_id": None if record_ids is None else record_ids[ordinal],
                 "case_status": "not_run",
                 "input": golden["input"],
                 "expected_output": golden["expected_output"],
@@ -205,6 +208,10 @@ class EvaluationRun:
         started_at: str,
         agent_clock_date: str,
         remaining_only: bool,
+        dataset_id: str = DATASET_ID,
+        dataset_version: str | None = None,
+        dataset_v1_used: bool = False,
+        dataset_reference_date: str | None = None,
         configuration: dict,
         agent: dict,
         answer_formatter: dict,
@@ -217,6 +224,10 @@ class EvaluationRun:
         self.started_at = started_at
         self.agent_clock_date = agent_clock_date
         self.remaining_only = remaining_only
+        self.dataset_id = dataset_id
+        self.dataset_version = dataset_version
+        self.dataset_v1_used = dataset_v1_used
+        self.dataset_reference_date = dataset_reference_date
         self.configuration = configuration
         self.agent = agent
         self.answer_formatter = answer_formatter
@@ -395,8 +406,25 @@ class EvaluationRun:
                 "the stage-1 export could not be read, and sealed cases "
                 "cannot be stored without its hash"
             )
-        if len(self.cases) != PLANNED_CASES:
-            raise InvalidRunRecord("original-seven-goldens plans exactly 7 cases")
+        plan = DATASET_PLANS.get(self.dataset_id)
+        if plan is None:
+            raise InvalidRunRecord(f"dataset.id is not a known dataset: {self.dataset_id!r}")
+        if (
+            self.dataset_version != plan["version"]
+            or self.dataset_v1_used is not plan["dataset_v1_used"]
+            or self.dataset_reference_date != plan["reference_date"]
+            or len(self.cases) != plan["case_count"]
+        ):
+            raise InvalidRunRecord(
+                f"{self.dataset_id} plans exactly {plan['case_count']} cases"
+            )
+        if (
+            plan["reference_date"] is not None
+            and self.agent_clock_date != plan["reference_date"]
+        ):
+            raise InvalidRunRecord(
+                "agent_clock_date must equal the dataset reference date"
+            )
         run = {
             "schema_version": SCHEMA_VERSION,
             "run_id": self.run_id,
@@ -409,9 +437,11 @@ class EvaluationRun:
             },
             "agent_clock_date": self.agent_clock_date,
             "dataset": {
-                "id": DATASET_ID,
-                "case_count": PLANNED_CASES,
-                "dataset_v1_used": False,
+                "id": self.dataset_id,
+                "version": self.dataset_version,
+                "case_count": len(self.cases),
+                "dataset_v1_used": self.dataset_v1_used,
+                "reference_date": self.dataset_reference_date,
             },
             "agent": self.agent,
             "answer_formatter": self.answer_formatter,

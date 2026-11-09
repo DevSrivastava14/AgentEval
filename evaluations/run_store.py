@@ -24,9 +24,26 @@ else:
 SCHEMA_VERSION = "agenteval-run-v1"
 INDEX_VERSION = "agenteval-run-index-v1"
 DATASET_ID = "original-seven-goldens"
+V1_DATASET_ID = "agenteval-dataset-v1"
+V1_DATASET_VERSION = "agenteval-dataset-v1"
 CONTENT_LIMIT = 16384
 CONTENT_PREFIX = 512
 PLANNED_CASES = 7
+V1_REFERENCE_DATE = "2026-11-04"
+DATASET_PLANS = {
+    DATASET_ID: {
+        "version": None,
+        "case_count": PLANNED_CASES,
+        "dataset_v1_used": False,
+        "reference_date": None,
+    },
+    V1_DATASET_ID: {
+        "version": V1_DATASET_VERSION,
+        "case_count": 26,
+        "dataset_v1_used": True,
+        "reference_date": V1_REFERENCE_DATE,
+    },
+}
 WINDOW_SLACK = timedelta(seconds=2)
 
 STAGE1_METRIC_NAMES = (
@@ -79,6 +96,7 @@ TOP_LEVEL_FIELDS = frozenset(
 CASE_FIELDS = frozenset(
     {
         "ordinal",
+        "record_id",
         "case_status",
         "input",
         "expected_output",
@@ -196,6 +214,11 @@ def validate_run(run: dict) -> dict:
     _validate_runner(run["runner"])
     _validate_clock(run["agent_clock_date"])
     _validate_dataset(run["dataset"])
+    reference = run["dataset"]["reference_date"]
+    if reference is not None and run["agent_clock_date"] != reference:
+        raise InvalidRunRecord(
+            "agent_clock_date must equal the dataset reference date"
+        )
     _validate_agent(run["agent"])
     _validate_formatter(run["answer_formatter"])
     _validate_judge(run["judge"])
@@ -204,7 +227,12 @@ def validate_run(run: dict) -> dict:
     _validate_timing(run["timing"])
     if _contains_key(run, "reasoning_content"):
         raise InvalidRunRecord("reasoning_content is not stored")
-    cases = _validate_cases(run["cases"], config_metrics)
+    cases = _validate_cases(
+        run["cases"],
+        config_metrics,
+        run["dataset"]["id"],
+        run["dataset"]["case_count"],
+    )
     _validate_stage1_header(run["stage1"], run["runner"], cases)
     _validate_case_stage_payloads(run["stage1"], cases)
     _status_rules(run, cases)
@@ -426,15 +454,26 @@ def _validate_clock(value: object) -> None:
 def _validate_dataset(dataset: object) -> None:
     if not isinstance(dataset, dict):
         raise InvalidRunRecord("dataset must be an object")
-    _exact_keys(dataset, {"id", "case_count", "dataset_v1_used"}, "dataset")
-    if dataset["id"] != DATASET_ID:
-        raise InvalidRunRecord(f"dataset.id must be {DATASET_ID!r}")
-    if dataset["dataset_v1_used"] is not False:
-        raise InvalidRunRecord("dataset.dataset_v1_used must be false")
+    _exact_keys(
+        dataset,
+        {"id", "version", "case_count", "dataset_v1_used", "reference_date"},
+        "dataset",
+    )
+    plan = DATASET_PLANS.get(dataset["id"])
+    if plan is None:
+        raise InvalidRunRecord(f"dataset.id is not a known dataset: {dataset['id']!r}")
+    if dataset["version"] != plan["version"]:
+        raise InvalidRunRecord("dataset.version does not match the dataset id")
+    if dataset["dataset_v1_used"] is not plan["dataset_v1_used"]:
+        raise InvalidRunRecord("dataset.dataset_v1_used does not match the dataset id")
     if not _is_strict_int(dataset["case_count"]):
         raise InvalidRunRecord("dataset.case_count must be an integer")
-    if dataset["case_count"] != PLANNED_CASES:
-        raise InvalidRunRecord("original-seven-goldens plans exactly 7 cases")
+    if dataset["case_count"] != plan["case_count"]:
+        raise InvalidRunRecord(
+            f"{dataset['id']} plans exactly {plan['case_count']} cases"
+        )
+    if dataset["reference_date"] != plan["reference_date"]:
+        raise InvalidRunRecord("dataset.reference_date does not match the dataset id")
 
 
 def _validate_agent(agent: object) -> None:
@@ -534,9 +573,16 @@ def _validate_timing(timing: object) -> None:
             _number(value, f"timing.{field}")
 
 
-def _validate_cases(cases: object, config_metrics: list[dict]) -> list[dict]:
-    if not isinstance(cases, list) or len(cases) != PLANNED_CASES:
-        raise InvalidRunRecord("original-seven-goldens plans exactly 7 cases")
+def _validate_cases(
+    cases: object,
+    config_metrics: list[dict],
+    dataset_id: str,
+    case_count: int,
+) -> list[dict]:
+    if not isinstance(cases, list) or len(cases) != case_count:
+        raise InvalidRunRecord(
+            f"{dataset_id} plans exactly {case_count} cases"
+        )
     config_names = [item["name"] for item in config_metrics]
     config_thresholds = {item["name"]: item["threshold"] for item in config_metrics}
     for index, case in enumerate(cases):
@@ -553,7 +599,24 @@ def _validate_cases(cases: object, config_metrics: list[dict]) -> list[dict]:
         _nonempty(case["expected_output"], f"case {index} expected_output")
         _validate_expected_tools(case["expected_tools"], index)
         _validate_case_body(case, index, config_names, config_thresholds)
+    _validate_record_identity(cases, dataset_id)
     return cases
+
+
+def _validate_record_identity(cases: list[dict], dataset_id: str) -> None:
+    seen: set[str] = set()
+    for case in cases:
+        record_id = case["record_id"]
+        if dataset_id == DATASET_ID:
+            if record_id is not None:
+                raise InvalidRunRecord(
+                    "original-seven cases have no dataset-v1 record id"
+                )
+            continue
+        _nonempty(record_id, f"case {case['ordinal']} record_id")
+        if record_id in seen:
+            raise InvalidRunRecord(f"duplicate record id {record_id}")
+        seen.add(record_id)
 
 
 def _validate_case_body(

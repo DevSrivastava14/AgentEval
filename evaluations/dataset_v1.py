@@ -3,10 +3,10 @@
 `evaluations/dataset.py` still exports the original seven-golden `dataset`.
 This module does not replace that object and does not import DeepEval.
 
-The file's reference date is 2026-11-04. `get_today_date()` in `agent/tools.py`
-returns `date.today()` and is unchanged. Loading this dataset does not freeze
-the agent clock. Live agent runs are not tests of these ages until a later
-task injects a controlled clock.
+The file's reference date is 2026-11-04. Loading this dataset does not
+freeze the production tools, and `reproducibility.agent_clock_frozen` stays
+false. `python evaluations/eval_all.py --dataset-v1` sets the agent clock to
+this reference date for that run. The original seven-golden command does not.
 """
 
 from __future__ import annotations

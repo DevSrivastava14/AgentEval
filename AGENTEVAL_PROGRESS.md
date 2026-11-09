@@ -612,7 +612,7 @@ No LLM judge is called. DeepEval Tool Correctness is unchanged.
 
 - **Overall status:** Day 10 complete
 - **Completed days:** 10/14
-- **Current phase:** Evaluation runs can be stored as validated JSON. The runner still evaluates the original seven goldens. Dataset v1 is not the live dataset. Live prompt injection was not run. The Day 7 checker and the five open Day 6 policy questions are unchanged.
+- **Current phase:** Evaluation runs can be stored as validated JSON. The default runner still evaluates the original seven goldens on the system date. `python evaluations/eval_all.py --dataset-v1` selects the 26 scoring records, leaves the seven goldens unchanged, and sets the agent clock to the dataset reference date `2026-11-04`. That command has not been live-run. Live prompt injection was not run. The Day 7 checker and the five open Day 6 policy questions are unchanged.
 - **Next planned day:** Day 11 — Evaluation Dashboard
 - **Day 10 status:** Completed. See the summary below. One hundred twenty-four offline tests passed before the Day 10 commit. No refund agent, model API, or live evaluation was run.
 - **Day 9 status:** Completed. See the summary below. Seventy-two offline tests passed in the closeout commands. No refund agent, model API, or live evaluation was run. The owner has not independently re-run this suite.
@@ -671,6 +671,17 @@ Implemented work is the run store, the runner integration, and the interrupted-i
 7. **Offline coverage.** Before the Day 10 commit, all 124 tests passed and no suite failed: `evaluations/test_eval_persistence.py` 20, `evaluations/test_run_store.py` 13, `evaluations/test_trace_evidence.py` 16, `evaluations/test_graph_failures.py` 6, `evaluations/test_tool_evaluation.py` 18, `evaluations/test_dataset_v1.py` 10, `agent/test_ticket.py` 15, `agent/test_ticket_outcome.py` 17, and `agent/test_eligibility.py` 9. The project interpreter was `.venv\Scripts\python.exe`. No refund agent, model API, or live evaluation was run.
 8. **Accepted limitation.** A full run that has sealed at least one case, and whose stage-1 iterator did not leave an export file, is not saved. The schema requires a real SHA-256 before a sealed full run can reject stage 1. The runner does not invent that hash. Sealed answers remain only in memory, and the runner reports that the run was not saved. A pre-existing export is hashed and rejected instead, so those answers can be saved without attaching the other run's scores.
 
+### Dataset v1 scoring runner
+
+This runner was added after the Day 10 storage commit. No live evaluation was run.
+
+1. **Selection.** `python evaluations/eval_all.py --dataset-v1` loads the 26 records whose `scoring_status` is `scored`. `legacy-01` and `legacy-06` stay quarantined. `legacy-02` stays unresolved. The default command, without that flag, still walks the original seven goldens in `evaluations/dataset.py`. Those goldens were not edited.
+2. **Identity.** A dataset v1 run stores dataset id and version `agenteval-dataset-v1`, `dataset_v1_used` true, reference date `2026-11-04`, and 26 cases. Its `agent_clock_date` is that same reference date. An original-seven run stores id `original-seven-goldens`, version null, `dataset_v1_used` false, reference date null, and `record_id` null. Its `agent_clock_date` remains the system date. Each v1 case stores its record id.
+3. **Ground truth.** The expected output is the record's established decision, ticket, refund amount, must-state lines, and must-not-state lines. Unresolved answer criteria and the open policy questions are not copied into that text. Expected tools are the required calls, in their recorded order. The Day 7 checker is still not called by the runner. Tool Correctness stays the existing DeepEval metric, with `should_exact_match` and `should_consider_ordering` left at their original false defaults.
+4. **Reference date.** Dataset v1 agent runs call `use_agent_clock(2026-11-04)` around the agent loop. `get_today_date()` and `issue_refund_ticket` both read that clock, so the notebook purchased `2026-10-06` is 29 days old during the run. The original seven-golden command does not enter that block, and production calls stay on `date.today()`. The dataset file still records `agent_clock_frozen` false. The system clock is not changed.
+5. **Sequential calls.** Every metric is constructed with `async_mode=False` and locked again before the run. `AsyncConfig(run_async=False)` selects DeepEval's synchronous `execute_test_cases` and `execute_agentic_test_cases_from_loop`. `aevaluate` is not called. `LLMCallGate` directly wraps `agent.invoke` and the one `evaluate()` call. It does not wrap `format_answer`, and it does not wrap each Stage 1 or Stage 2 metric call. Those stay one at a time because the formatter runs only after `agent.invoke` returns, the synchronous iterator measures Stage 1 after that case returns, and `execute_test_cases` measures Stage 2 one metric at a time. The gate alone does not protect every model call. Client retries stay inside the one call that is already running.
+6. **Same stage-1 limitation.** A partial `--dataset-v1` run that seals a case and finds no stage-1 export is not saved, and no hash is invented. A finished seven-case stage-1 export is rejected against a 26-case run with reason `count_mismatch`, and its scores are not attached.
+
 The Day 5 findings stay open because no metric correction has been implemented. The Day 7 checker does not settle refund policy, and a passing tool-call comparison is not a refund decision. Do not treat the Day 4 scores as proof that the metrics or the original seven goldens are valid. Do not treat the Day 9 offline tests as proof that the live model resists prompt injection.
 
 ---
@@ -683,7 +694,7 @@ Keep these constraints until a later task explicitly changes them.
 2. Dataset v1 has no tool-output ground truth. Tool-output equality does not establish business or refund correctness.
 3. Extra and duplicate tool calls do not fail. Preserve that behavior unless a future dataset decision explicitly changes it.
 4. Exactly-30-day eligibility is **RESOLVED**. A purchase that is 0–30 calendar days old is eligible, and a purchase more than 30 days old is ineligible. The rule is in `DAY6_GROUND_TRUTH_DECISIONS.md`, Section 4.1. The other five Day 6 refund-policy questions remain **OPEN / UNRESOLVED**. Do not invent or assume answers: mixed-item explanations, whether an ineligible calculate is a failure, whether a missing username must come before any tool call, the reply when no item is named, and whether another customer's history lookup is forbidden.
-5. `get_today_date()` still uses the live clock. Loading dataset v1 does not make agent execution deterministic.
+5. Production `get_today_date()` and `issue_refund_ticket` use `date.today()` unless a run calls `use_agent_clock`. `python evaluations/eval_all.py --dataset-v1` sets that clock to `2026-11-04` for the agent loop only. The original seven-golden command does not. Loading the dataset file does not freeze the clock, and `reproducibility.agent_clock_frozen` stays false.
 6. Quarantined and unresolved dataset records remain `not_scored`.
 
 ---
