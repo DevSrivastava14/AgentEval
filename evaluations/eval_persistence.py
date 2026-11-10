@@ -243,6 +243,10 @@ class EvaluationRun:
         self.failure = None
         self.stage1 = None
         self._stage1_missing = False
+        self._trace_failed = False
+
+    def has_sealed_case(self) -> bool:
+        return any(case["case_status"] in SEALED_STATUSES for case in self.cases)
 
     def needs_stage1_export(self) -> bool:
         """Stage 1 is read only after a full run has sealed a case."""
@@ -294,6 +298,13 @@ class EvaluationRun:
             "error_message": error_record(exc)["error_message"],
         }
 
+    def fail_trace(self, exc: BaseException) -> None:
+        """The agent returned. A later trace metric raised before the export was written."""
+        if not self.has_sealed_case():
+            raise ValueError("a trace failure needs a sealed case")
+        self._trace_failed = True
+        self.failure = _failure("judge", exc)
+
     def capture_stage1(
         self,
         export_bytes: bytes | None,
@@ -306,6 +317,8 @@ class EvaluationRun:
         that writes its export. An interrupted iterator leaves any file on
         disk belonging to an earlier run. Those bytes keep their real hash
         and are not attached. Missing bytes are not replaced with a hash.
+        A trace failure after a sealed case is stored as iterator_failed
+        with no hash when the export is absent.
         """
         if not self.needs_stage1_export():
             self.stage1 = _not_applicable()
@@ -313,6 +326,17 @@ class EvaluationRun:
             self._clear_stage1_payloads()
             return
         if not isinstance(export_bytes, bytes):
+            if self._trace_failed:
+                self.stage1 = {
+                    "status": "rejected",
+                    "source_sha256": None,
+                    "attached_ordinals": [],
+                    "reason": "iterator_failed",
+                    "tool_alignment": None,
+                }
+                self._stage1_missing = False
+                self._clear_stage1_payloads()
+                return
             self.stage1 = None
             self._stage1_missing = True
             self._clear_stage1_payloads()
@@ -382,6 +406,50 @@ class EvaluationRun:
             case["case_status"] = "completed"
             case["error"] = None
 
+    def record_stage2_progress(self, rows: list[list[dict]], exc: BaseException) -> None:
+        """Keep judge verdicts that already returned, and record the metric that raised.
+
+        rows follows sealed-case order. Each row is a prefix of the configured
+        metrics. A metric that raised has an error string and no score.
+        Later sealed cases with an empty row stay agent_completed.
+        """
+        sealed = [case for case in self.cases if case["case_status"] in SEALED_STATUSES]
+        if len(rows) > len(sealed):
+            raise ValueError(
+                f"judge progress has {len(rows)} rows for {len(sealed)} sealed cases"
+            )
+        config_names = [metric["name"] for metric in self.configuration["metrics"]]
+        prepared: list[tuple[dict, list[dict]]] = []
+        for case, row in zip(sealed, rows):
+            if not isinstance(row, list):
+                raise ValueError("judge progress rows must be lists")
+            metrics = [metric_verdict(metric) for metric in row]
+            names = [metric["name"] for metric in metrics]
+            if names != config_names[: len(names)]:
+                raise ValueError("judge progress is not a prefix of the configured metrics")
+            for metric in metrics:
+                if (
+                    metric["error"]
+                    and metric["score"] is not None
+                    and metric["success"] is None
+                ):
+                    raise ValueError("a failed metric cannot carry a score")
+            prepared.append((case, metrics))
+        for case, metrics in prepared:
+            if not metrics:
+                continue
+            names = [metric["name"] for metric in metrics]
+            failed = any(metric["error"] for metric in metrics) or names != config_names
+            case["stage2_metrics"] = metrics
+            if failed:
+                case["case_status"] = "judge_failed"
+                case["error"] = error_record(exc)
+            else:
+                case["case_status"] = "completed"
+                case["error"] = None
+        if any(case["case_status"] != "completed" for case in self.cases):
+            self.failure = _failure("judge", exc)
+
     def fail_judge(self, exc: BaseException) -> None:
         """Keep sealed answers and tool evidence, and leave stage 2 unscored."""
         for case in self.cases:
@@ -389,12 +457,7 @@ class EvaluationRun:
                 case["case_status"] = "agent_completed"
                 case["stage2_metrics"] = []
                 case["error"] = None
-        self.failure = {
-            "phase": "judge",
-            "case_ordinal": None,
-            "error_type": type(exc).__name__,
-            "error_message": error_record(exc)["error_message"],
-        }
+        self.failure = _failure("judge", exc)
 
     def finish(
         self,
@@ -512,6 +575,33 @@ class EvaluationRun:
         for case in self.cases:
             case["stage1_metrics"] = []
             case["stage1_trace"] = None
+
+
+def stage2_progress_rows(observations: list[dict], case_count: int) -> list[list[dict]]:
+    """Build sealed-case rows from measure snapshots. A raise adds no score."""
+    rows = []
+    for index in range(case_count):
+        row = []
+        for item in observations:
+            snapshots = item["snapshots"]
+            if index < len(snapshots):
+                row.append(snapshots[index])
+                continue
+            if item["failed_at"] == index:
+                row.append(item["error_verdict"])
+            break
+        rows.append(row)
+    return rows
+
+
+def _failure(phase: str, exc: BaseException) -> dict:
+    recorded = error_record(exc)
+    return {
+        "phase": phase,
+        "case_ordinal": None,
+        "error_type": recorded["error_type"],
+        "error_message": recorded["error_message"],
+    }
 
 
 def _not_applicable() -> dict:

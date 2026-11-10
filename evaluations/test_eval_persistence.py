@@ -32,6 +32,7 @@ from eval_persistence import (  # noqa: E402
     plan_cases,
     read_export,
     saved_message,
+    stage2_progress_rows,
     unsaved_message,
 )
 from run_store import (  # noqa: E402
@@ -708,6 +709,174 @@ class PersistenceTests(unittest.TestCase):
         self.assertEqual(loaded["cases"][0]["answer"], "kept answer")
         self.assertEqual(loaded["cases"][0]["stage1_metrics"], [])
         self.assertNotIn("book 23", path.read_text(encoding="utf-8"))
+
+    def test_iterator_failure_after_a_sealed_case_persists_a_partial_run(self):
+        recorder = _recorder(_goldens())
+        seen = []
+
+        def iterator():
+            yield "refund case 0"
+            seen.append("measured")
+            raise RuntimeError("trace metric exhausted")
+            yield "refund case 1"
+
+        def on_item(index, _item):
+            _seal(recorder, index - 1, answer="kept answer")
+            return True
+
+        with self.assertRaises(RuntimeError):
+            consume_until_break(iterator(), on_item)
+        self.assertEqual(seen, ["measured"])
+        recorder.fail_trace(RuntimeError("trace metric exhausted"))
+        recorder.capture_stage1(None, None)
+        commit_run(recorder.finish(**_timing(None)), self.root)
+        loaded = get_run(recorder.run_id, self.root)
+
+        self.assertEqual(loaded["status"], "partial")
+        self.assertNotEqual(loaded["status"], "completed")
+        self.assertEqual(loaded["failure"]["phase"], "judge")
+        self.assertEqual(loaded["failure"]["error_type"], "RuntimeError")
+        self.assertIsNone(loaded["failure"]["case_ordinal"])
+        self.assertEqual(loaded["cases"][0]["case_status"], "agent_completed")
+        self.assertEqual(loaded["cases"][0]["answer"], "kept answer")
+        self.assertEqual(
+            loaded["cases"][0]["tool_evidence"][0]["name"],
+            "get_user_purchase_history",
+        )
+        self.assertEqual(loaded["cases"][0]["stage1_metrics"], [])
+        self.assertEqual(loaded["cases"][0]["stage2_metrics"], [])
+        self.assertEqual(loaded["cases"][1]["case_status"], "not_run")
+        self.assertEqual(loaded["stage1"]["status"], "rejected")
+        self.assertEqual(loaded["stage1"]["reason"], "iterator_failed")
+        self.assertIsNone(loaded["stage1"]["source_sha256"])
+        self.assertEqual(loaded["stage1"]["attached_ordinals"], [])
+
+    def test_iterator_failure_keeps_a_real_export_hash_without_scores(self):
+        recorder = _recorder(_goldens())
+        _seal(recorder, 0, answer="kept answer")
+        payload = _export(["refund case 0"], STARTED, STARTED)
+        recorder.fail_trace(RuntimeError("trace metric exhausted"))
+        recorder.capture_stage1(payload, CAPTURED, export_finalized=False)
+        commit_run(recorder.finish(**_timing(None)), self.root)
+        loaded = get_run(recorder.run_id, self.root)
+
+        self.assertEqual(loaded["status"], "partial")
+        self.assertEqual(loaded["failure"]["phase"], "judge")
+        self.assertEqual(loaded["cases"][0]["answer"], "kept answer")
+        self.assertEqual(loaded["cases"][0]["stage1_metrics"], [])
+        self.assertEqual(loaded["stage1"]["status"], "rejected")
+        self.assertEqual(loaded["stage1"]["reason"], "iterator_not_finalized")
+        self.assertEqual(
+            loaded["stage1"]["source_sha256"],
+            hashlib.sha256(payload).hexdigest(),
+        )
+
+    def test_iterator_error_before_a_sealed_case_is_not_saved(self):
+        recorder = _recorder(_goldens())
+
+        def iterator():
+            raise RuntimeError("before any case")
+            yield "refund case 0"
+
+        def on_item(_index, _item):
+            raise AssertionError("no case was yielded")
+
+        with self.assertRaises(RuntimeError):
+            consume_until_break(iterator(), on_item)
+        self.assertFalse(recorder.has_sealed_case())
+        self.assertTrue(all(case["case_status"] == "not_run" for case in recorder.cases))
+        self.assertEqual(list(self.root.glob("*.json")), [])
+
+    def test_agent_and_trace_failures_use_different_phases(self):
+        agent_run = _recorder(_goldens())
+        agent_run.fail_agent(0, RuntimeError("agent boom"))
+        self.assertEqual(agent_run.failure["phase"], "agent")
+        self.assertEqual(agent_run.failure["case_ordinal"], 0)
+        self.assertEqual(agent_run.cases[0]["case_status"], "agent_failed")
+        self.assertIsNone(agent_run.cases[0]["answer"])
+
+        trace_run = _recorder(_goldens())
+        _seal(trace_run, 0, answer="kept answer")
+        trace_run.fail_trace(RuntimeError("trace boom"))
+        self.assertEqual(trace_run.failure["phase"], "judge")
+        self.assertIsNone(trace_run.failure["case_ordinal"])
+        self.assertEqual(trace_run.cases[0]["case_status"], "agent_completed")
+        self.assertEqual(trace_run.cases[0]["answer"], "kept answer")
+
+    def test_stage2_failure_preserves_earlier_verdicts_and_stays_partial(self):
+        names = list(FULL_METRICS[:2])
+        recorder = _recorder(_goldens(), names=names)
+        for ordinal in range(3):
+            _seal(recorder, ordinal, answer=f"answer {ordinal}")
+        recorder.capture_stage1(
+            _export(["refund case 0", "refund case 1", "refund case 2"], STARTED, STARTED),
+            CAPTURED,
+            export_finalized=False,
+        )
+        first = _verdicts([names[0]], 0.91)[0]
+        second = _verdicts([names[1]], 0.4)[0]
+        failed = {
+            "name": names[1],
+            "threshold": 0.8,
+            "success": None,
+            "score": None,
+            "reason": None,
+            "evaluation_model": None,
+            "error": "RateLimitError: too many requests",
+        }
+        rows = stage2_progress_rows(
+            [
+                {
+                    "snapshots": [first, first],
+                    "failed_at": None,
+                    "error_verdict": failed,
+                },
+                {
+                    "snapshots": [second],
+                    "failed_at": 1,
+                    "error_verdict": failed,
+                },
+            ],
+            3,
+        )
+        recorder.record_stage2_progress(rows, RuntimeError("too many requests"))
+        commit_run(recorder.finish(**_timing()), self.root)
+        loaded = get_run(recorder.run_id, self.root)
+
+        self.assertEqual(loaded["status"], "partial")
+        self.assertNotEqual(loaded["status"], "completed")
+        self.assertEqual(loaded["failure"]["phase"], "judge")
+        self.assertEqual(loaded["cases"][0]["case_status"], "completed")
+        self.assertEqual(loaded["cases"][0]["stage2_metrics"][0]["score"], 0.91)
+        self.assertEqual(loaded["cases"][0]["stage2_metrics"][1]["score"], 0.4)
+        self.assertEqual(loaded["cases"][1]["case_status"], "judge_failed")
+        self.assertEqual(loaded["cases"][1]["answer"], "answer 1")
+        self.assertEqual(loaded["cases"][1]["stage2_metrics"][0]["score"], 0.91)
+        failed_metric = loaded["cases"][1]["stage2_metrics"][1]
+        self.assertIsNone(failed_metric["score"])
+        self.assertIsNone(failed_metric["success"])
+        self.assertEqual(failed_metric["error"], "RateLimitError: too many requests")
+        self.assertEqual(loaded["cases"][1]["error"]["error_type"], "RuntimeError")
+        self.assertEqual(loaded["cases"][2]["case_status"], "agent_completed")
+        self.assertEqual(loaded["cases"][2]["stage2_metrics"], [])
+        self.assertEqual(loaded["cases"][2]["answer"], "answer 2")
+
+    def test_a_failed_metric_cannot_keep_a_fabricated_score(self):
+        names = list(FULL_METRICS[:2])
+        recorder = _recorder(_goldens(), names=names)
+        _seal(recorder, 0)
+        fabricated = {
+            "name": names[0],
+            "threshold": 0.8,
+            "success": None,
+            "score": 0.2,
+            "reason": None,
+            "evaluation_model": None,
+            "error": "RateLimitError: too many requests",
+        }
+        with self.assertRaises(ValueError):
+            recorder.record_stage2_progress([[fabricated]], RuntimeError("too many requests"))
+        self.assertEqual(recorder.cases[0]["stage2_metrics"], [])
 
     def test_a_short_plan_is_rejected_before_writing(self):
         recorder = _recorder(_goldens(6))

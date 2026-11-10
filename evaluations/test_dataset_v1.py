@@ -7,7 +7,9 @@ Run from the repository root or from evaluations/:
 This does not call the refund agent, DeepEval evaluate(), or a model API.
 The v0 compatibility check imports evaluations/dataset.py, which imports
 DeepEval's dataset types. The import is pointed at an ignored cache directory
-first, and the Day 4 Stage 1 hash is compared before and after.
+first. It must not create or rewrite the mutable rolling export. That file
+is not the Day 4 artifact: live runs replace it, and both Day 4 copies are
+gitignored.
 """
 
 from __future__ import annotations
@@ -22,11 +24,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 EVALUATIONS = Path(__file__).resolve().parent
 CACHE = ROOT / "recovery" / "day6_dataset_import_cache"
-BASELINE = ROOT / ".deepeval" / ".latest_run_full.json"
-PRESERVED = ROOT / "stage1_preserved" / ".latest_run_full.json"
-EXPECTED_BASELINE_SHA256 = (
-    "df0579a6fe4a7b9451646f70cd69feba13be9e890dab4393966e2c0536606568"
-)
+ROLLING_EXPORT = ROOT / ".deepeval" / ".latest_run_full.json"
 
 CACHE.mkdir(parents=True, exist_ok=True)
 os.environ["DEEPEVAL_CACHE_FOLDER"] = str(CACHE)
@@ -98,6 +96,17 @@ def _sha256(path: Path) -> str:
     digest = hashlib.sha256()
     digest.update(path.read_bytes())
     return digest.hexdigest()
+
+
+def _rolling_export_fingerprint() -> str | None:
+    if not ROLLING_EXPORT.is_file():
+        return None
+    return _sha256(ROLLING_EXPORT)
+
+
+# Taken before either test imports dataset.py. A later test must not depend
+# on which method runs first.
+_ROLLING_EXPORT_BEFORE_DATASET_IMPORT = _rolling_export_fingerprint()
 
 
 def _ticket_names(record: dict) -> list[str]:
@@ -342,17 +351,17 @@ class DatasetV1Tests(unittest.TestCase):
             validate_dataset(inferred)
         self.assertIn("must not be treated as forbidden", str(absence_error.exception))
 
-    def test_original_golden_dataset_still_loads(self):
-        before = _sha256(BASELINE)
-        preserved_before = _sha256(PRESERVED)
-        self.assertEqual(before, EXPECTED_BASELINE_SHA256)
-
+    def test_importing_the_original_dataset_leaves_the_rolling_export_unchanged(self):
         import dataset
 
-        after = _sha256(BASELINE)
-        preserved_after = _sha256(PRESERVED)
-        self.assertEqual(after, before)
-        self.assertEqual(preserved_after, preserved_before)
+        self.assertEqual(len(dataset.dataset.goldens), 7)
+        self.assertEqual(
+            _rolling_export_fingerprint(),
+            _ROLLING_EXPORT_BEFORE_DATASET_IMPORT,
+        )
+
+    def test_original_golden_dataset_still_loads(self):
+        import dataset
 
         goldens = list(dataset.dataset.goldens)
         self.assertEqual(len(goldens), 7)

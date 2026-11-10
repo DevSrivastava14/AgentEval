@@ -50,7 +50,7 @@ The authoritative write-up in this checkout is `AGENTEVALS_PROJECT_DETAILS.md`.
 - [x] **Day 11 — Observatory Dashboard** — Completed
 - [x] **Day 12 — Run Comparison and Regression Detection** — Completed
 - [x] **Day 13 — Engineering Quality and Evaluation Profiles** — Completed
-- [ ] **Day 14 — Evaluation Reliability** — Not started
+- [x] **Day 14 — Evaluation Reliability** — COMPLETE – VALIDATED – READY TO COMMIT
 - [ ] **Day 15 — Progressive Live Evaluation, Final Validation and Closeout** — Not started
 
 ### Day 1 — Repository Understanding and Architecture Audit
@@ -189,12 +189,38 @@ Remaining limitations: Observatory screens do not display the profile name. The 
 
 ### Day 14 — Evaluation Reliability
 
-- **Status:** Not started
+- **Status:** COMPLETED The implementation and the offline validation are uncommitted and unpushed. This day is not recorded as committed.
 - **Objective:** Make the live evaluation pipeline tolerate the NVIDIA rate limit and keep completed results when a later metric or stage fails.
 - **Planned work:** Respect the configured NVIDIA limit of 40 requests per minute. Handle HTTP 429. Honor `Retry-After` when the response supplies it. Use bounded retries and backoff. Stop when the bound is exhausted and store an explicit evaluation error. Do not invent a score and do not silently skip the metric. Preserve results that already succeeded if a later stage or metric fails. Keep incomplete runs distinct from completed runs. Keep Stage 1 and Stage 2 execution states explicit so Observatory can tell completed, partially completed, failed, and interrupted runs apart.
-- **Deliverable:** Bounded NVIDIA retry behavior and partial-result preservation on the existing JSON run store.
+- **Deliverable:** The existing process-wide NVIDIA limiter and the installed OpenAI SDK retry, plus failure-safe persistence on the existing JSON run store. No second retry implementation was added.
 - **Side effects:** Evaluator retries must not run the agent again. In particular, a retry of a judge request must not call `issue_refund_ticket` a second time. Agent execution and evaluator retry stay separate responsibilities.
-- **Scope note:** Execution stays synchronous. This day does not add Redis, PostgreSQL, another database, distributed workers, a background-job system, or an automatic resume framework. The original final-evaluation and demonstration work moves to Day 15. It is not dropped.
+- **Scope note:** Execution stays synchronous. This day does not add Redis, PostgreSQL, another database, distributed workers, a background-job system, or an automatic resume framework. The original final-evaluation and demonstration work moves to Day 15. It is not dropped. Dataset records and profile definitions were not changed. No new evaluation run record was created.
+
+#### Closeout
+
+Parent commit: `3512e88`. All Day 14 files remain uncommitted and unpushed.
+
+**Task 1 — NVIDIA rate-limit inspection.** The process-wide limiter is shared by the synchronous and asynchronous clients. The pacing target remains 30 requests per minute, with a two-second completion-to-next-start interval. `max_retries=3` is one initial request plus up to three retries. The installed OpenAI SDK already reads `Retry-After` and `retry-after-ms`. The reliability gap was persistence: an exhausted judge request could discard work that had already succeeded. No second `Retry-After` wait was added, and the limiter and `max_retries` were left unchanged.
+
+**Task 2 — Failure-safe evaluation persistence.** A Stage 1 iterator failure after one or more sealed cases saves a partial run. Sealed answers and tool evidence stay. The failure phase is judge for a trace-metric failure, and a missing export is `iterator_failed` with a null hash. Bytes that exist keep their real SHA-256 and are not attached as scores. If nothing is sealed, the exception is raised and the run is not saved. Stage 2 wraps each metric and copies a verdict when `measure()` returns. A later failure keeps the earlier verdicts and stores the failed metric with an explicit error, a null score, and a null success value. The unfinished run stays partial. `evaluations/observed_metric.py` delegates reads and writes to the inner metric so DeepEval sees the real threshold, name, score, and success. The wrapper was checked through DeepEval's synchronous `execute_test_cases` path with fake metrics and no provider call. `system_one` can score a batch without calling `measure()`, so a failure inside that batch has no per-case snapshot. The supported default path remains synchronous `llm` mode.
+
+**Task 3 — NVIDIA retry-header and HTTP-status tests.** Offline mocked-transport tests cover numeric `Retry-After`, `retry-after-ms`, an HTTP-date `Retry-After`, a missing header, an invalid header, zero and negative delays, and a delay above 120 seconds. Usable headers set the SDK delay. Missing, invalid, zero, and negative headers use exponential backoff. A delay above 120 seconds is not retried. Statuses 408, 409, 429, and 500 are retried. Statuses 400 and 401 are not. Four 429 responses exhaust the bound: one initial request plus three retries. Every retry enters the existing limiter. The SDK wait is recorded separately from the two-second limiter interval and is not added again by the limiter. The synchronous and asynchronous clients share one limiter. SDK sleeps in these tests do not advance the limiter clock, so the two waits stay separately observable.
+
+**Validation.** These offline commands passed. They do not prove live agent behavior, and they did not call a model API. No Quick, Standard, or Full evaluation was started.
+
+- `.\.venv\Scripts\python.exe evaluations\test_nvidia_rate_limit.py` — 23 passed
+- `.\.venv\Scripts\python.exe evaluations\test_observed_metric.py` — 4 passed
+- `.\.venv\Scripts\python.exe evaluations\test_eval_persistence.py` — 26 passed
+- `.\.venv\Scripts\python.exe evaluations\test_run_store.py` — 14 passed
+- `.\.venv\Scripts\python.exe evaluations\test_dataset_v1_runner.py` — 12 passed
+- `.\.venv\Scripts\python.exe evaluations\test_dataset_v1.py` — 11 passed
+- `.\.venv\Scripts\python.exe evaluations\test_profiles.py` — 12 passed
+
+Total: 102 passed, 0 failures.
+
+**Files.** Modified: `evaluations/eval_all.py`, `evaluations/eval_persistence.py`, `evaluations/model.py`, `evaluations/run_store.py`, `evaluations/test_eval_persistence.py`, and `evaluations/test_dataset_v1.py`. New: `evaluations/nvidia_rate_limit.py`, `evaluations/observed_metric.py`, `evaluations/test_nvidia_rate_limit.py`, and `evaluations/test_observed_metric.py`. `test_dataset_v1.py` only changes the rolling-export check. It does not change dataset records. Profile definitions are unchanged.
+
+**Remaining limitations.** `system_one` batch scoring does not call `measure()`, so incremental snapshot recovery is not guaranteed if that batch fails. Connection and timeout retries, a literal `inf` retry header, and the numeric-overflow refusal sentinel are not covered by the mocked HTTP tests. Offline tests do not prove a live NVIDIA or agent run. There is no automatic resume.
 
 ### Day 15 — Progressive Live Evaluation, Final Validation and Closeout
 
@@ -666,11 +692,12 @@ No LLM judge is called. DeepEval Tool Correctness is unchanged.
 
 ## 14. Current Project Status
 
-- **Overall status:** Day 13 profiles are implemented and checked offline. A live profile run and a live 26-case evaluation are still outstanding.
-- **Completed days:** 13/15
-- **Roadmap:** Finalized at 15 days on this log. Days 1–13 are the completed record. Days 14–15 are not started. The plan ends on Day 15. Quick, then Standard, then Full is the Day 15 live sequence. Full is all 26 scoring goldens.
-- **Current phase:** Evaluation runs can be stored as validated JSON and compared in Observatory. The default runner still evaluates the original seven goldens on the system date. `python evaluations/eval_all.py --dataset-v1` selects the 26 scoring records and omits profile metadata. Adding `--profile quick`, `--profile standard`, or `--profile full` selects that profile, keeps dataset v1, and stores the profile object. Neither command has been live-run. Live prompt injection was not run. The Day 7 checker and the five open Day 6 policy questions are unchanged. The production store is empty.
-- **Next planned day:** Day 14 — Evaluation Reliability
+- **Overall status:** Day 14 reliability work is implemented and checked offline. It is uncommitted and unpushed. A live profile run and a live 26-case evaluation are still outstanding.
+- **Completed days:** 14/15
+- **Roadmap:** Finalized at 15 days on this log. Days 1–14 are the completed record. Day 14 is validated and ready to commit. It is not committed. Day 15 is not started. The plan ends on Day 15. Quick, then Standard, then Full is the Day 15 live sequence. Full is all 26 scoring goldens.
+- **Current phase:** Evaluation runs can be stored as validated JSON and compared in Observatory. The default runner still evaluates the original seven goldens on the system date. `python evaluations/eval_all.py --dataset-v1` selects the 26 scoring records and omits profile metadata. Adding `--profile quick`, `--profile standard`, or `--profile full` selects that profile, keeps dataset v1, and stores the profile object. Neither command has been live-run. The Day 14 NVIDIA limiter and failure-safe persistence are in the working tree, uncommitted, and have not been live-run. Live prompt injection was not run. The Day 7 checker and the five open Day 6 policy questions are unchanged. The production store is empty.
+- **Next planned day:** Day 15 — Progressive Live Evaluation, Final Validation and Closeout
+- **Day 14 status:** COMPLETE – VALIDATED – READY TO COMMIT. See the Day 14 section above. The work is uncommitted and unpushed. No live evaluation was run, and no model API was called. Offline tests do not prove live agent behavior.
 - **Day 13 status:** Completed for the offline profile implementation. See the Day 13 section above. No live evaluation was run, and no model API was called. Offline tests do not prove live agent behavior.
 - **Day 12 status:** Completed for the read-only comparison engine and Compare page. See the Day 12 summary below. No live evaluation was run, and no real saved run was compared.
 - **Day 11 status:** Completed for the read-only dashboard. See the Day 11 summary below. The seven metric slots are shown, including a stage that was not run. No live evaluation was run, and no 26-case score is claimed.
@@ -881,6 +908,12 @@ The final Day 12 inspection was read-only. It re-ran `npm test`, `npm run lint`,
 The profile implementation and its offline closeout are in the Day 13 section above. Quick stores 6 selected cases, Standard stores 18, and Full stores the same 26 scoring records as plain `--dataset-v1`. A profile run keeps `dataset.case_count` at 26 and adds `profile` only when `--profile` is used. Old records that omit `profile` stay valid. The run-list fields are unchanged.
 
 The closeout ran 180 Python tests, 54 frontend tests, oxlint, and the Vite production build. All passed. No live evaluation or model API call was made. Those offline results do not prove live agent behavior. Observatory does not yet display the profile name, and the register still shows the dataset size of 26.
+
+### Day 14 summary
+
+The reliability closeout is in the Day 14 section above. The status is COMPLETE – VALIDATED – READY TO COMMIT. The files are uncommitted and unpushed. The parent commit is `3512e88`.
+
+The installed OpenAI SDK already honors `Retry-After` and `retry-after-ms`. The project limiter stays at 30 requests per minute with a two-second completion-to-next-start interval, and `max_retries` stays 3. A sealed Stage 1 iterator failure saves a partial run. A Stage 2 metric failure keeps earlier verdicts and stores the failed metric with an explicit error and null score and success values. The targeted offline suites were 102 passed and 0 failed. No live evaluation or model API call was made. Dataset records, profile definitions, and the production run store were not changed.
 
 ---
 

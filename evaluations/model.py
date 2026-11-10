@@ -7,6 +7,11 @@ from pydantic import BaseModel, ValidationError
 from openai import OpenAI, AsyncOpenAI
 from deepeval.models import DeepEvalBaseLLM
 
+try:
+    from .nvidia_rate_limit import paced_async_client, paced_sync_client
+except ImportError:
+    from nvidia_rate_limit import paced_async_client, paced_sync_client
+
 load_dotenv()
 
 
@@ -14,6 +19,9 @@ class NemotronEvalModel(DeepEvalBaseLLM):
     def __init__(
         self,
         model_name="nvidia/nemotron-3-ultra-550b-a55b",
+        *,
+        sync_transport=None,
+        async_transport=None,
     ):
         api_key = os.getenv("NVIDIA_API_KEY")
 
@@ -29,6 +37,7 @@ class NemotronEvalModel(DeepEvalBaseLLM):
             base_url="https://integrate.api.nvidia.com/v1",
             timeout=180.0,
             max_retries=3,
+            http_client=paced_sync_client(180.0, sync_transport),
         )
 
         self.async_client = AsyncOpenAI(
@@ -36,6 +45,7 @@ class NemotronEvalModel(DeepEvalBaseLLM):
             base_url="https://integrate.api.nvidia.com/v1",
             timeout=180.0,
             max_retries=3,
+            http_client=paced_async_client(180.0, async_transport),
         )
 
     def load_model(self):

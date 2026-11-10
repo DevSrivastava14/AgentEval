@@ -766,8 +766,14 @@ def _validate_stage1_header(stage1: object, runner: dict, cases: list[dict]) -> 
             if stage1["source_sha256"] is not None or stage1["reason"] is not None:
                 raise InvalidRunRecord("stage 1 was not captured")
         else:
-            _sha(stage1["source_sha256"], "stage1.source_sha256")
             _nonempty(stage1["reason"], "stage1.reason")
+            if stage1["reason"] == "iterator_failed":
+                if stage1["source_sha256"] is not None:
+                    raise InvalidRunRecord(
+                        "iterator_failed does not store an export hash"
+                    )
+            else:
+                _sha(stage1["source_sha256"], "stage1.source_sha256")
 
 
 def _validate_case_stage_payloads(stage1: dict, cases: list[dict]) -> None:

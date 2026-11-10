@@ -44,6 +44,7 @@ if __package__:
         saved_message,
         unsaved_message,
     )
+    from .observed_metric import _ObservedMetric, _stage2_progress
     from .dataset_v1_plan import V1_DATASET_ID, scoring_case_plans
     from .profiles import ensure_profile_dataset, select_profile, ProfileError
     from .execution_order import (
@@ -70,6 +71,7 @@ else:
         saved_message,
         unsaved_message,
     )
+    from observed_metric import _ObservedMetric, _stage2_progress
     from dataset_v1_plan import V1_DATASET_ID, scoring_case_plans
     from profiles import ensure_profile_dataset, select_profile, ProfileError
     from execution_order import (
@@ -524,15 +526,27 @@ def main():
     def _consume_agent():
         return consume_until_break(goldens, _handle_golden)
 
-    if dataset_plan["reference_date"] is None:
-        iterator_finalized = _consume_agent()
-    else:
-        with use_agent_clock(date.fromisoformat(dataset_plan["reference_date"])):
+    iterator_error = None
+    try:
+        if dataset_plan["reference_date"] is None:
             iterator_finalized = _consume_agent()
+        else:
+            with use_agent_clock(date.fromisoformat(dataset_plan["reference_date"])):
+                iterator_finalized = _consume_agent()
+    except Exception as exc:
+        iterator_error = exc
+        iterator_finalized = False
 
     agent_seconds = round(time.perf_counter() - agent_started, 6)
 
-    if agent_error is None and not test_cases:
+    # An agent failure returns from the handler. A trace-metric failure raises
+    # from the iterator after the answer was sealed.
+    if iterator_error is not None and not recorder.has_sealed_case():
+        raise iterator_error
+    if iterator_error is not None:
+        recorder.fail_trace(iterator_error)
+
+    if agent_error is None and iterator_error is None and not test_cases:
         print("No test cases found. Nothing to evaluate.")
         return
 
@@ -542,18 +556,19 @@ def main():
 
     judge_error = None
     judge_seconds = None
-    if agent_error is None:
+    if agent_error is None and iterator_error is None:
         print(
             f"\nStarting evaluation: {len(metrics_to_run)} metrics, "
             f"{len(test_cases)} test cases."
         )
         judge_started = time.perf_counter()
+        observed = [_ObservedMetric(metric) for metric in metrics_to_run]
         try:
             evaluation = drive_stage2(
                 llm_calls,
                 lambda: evaluate(
                     test_cases=test_cases,
-                    metrics=metrics_to_run,
+                    metrics=observed,
                     async_config=async_config,
                     cache_config=cache_config,
                     display_config=display_config,
@@ -561,11 +576,15 @@ def main():
             )
             recorder.apply_stage2(_stage2_results(evaluation))
         except Exception as exc:
-            recorder.fail_judge(exc)
+            rows = _stage2_progress(observed, len(test_cases))
+            if any(rows):
+                recorder.record_stage2_progress(rows, exc)
+            else:
+                recorder.fail_judge(exc)
             judge_error = exc
         judge_seconds = round(time.perf_counter() - judge_started, 6)
 
-    if agent_error is None and judge_error is None:
+    if agent_error is None and iterator_error is None and judge_error is None:
         print(
             f"\nEvaluation completed for {len(test_cases)} test cases "
             f"across {len(metrics_to_run)} metrics."
@@ -579,7 +598,7 @@ def main():
             "judge_seconds": judge_seconds,
             "total_seconds": round(time.perf_counter() - run_started, 6),
         },
-        agent_error or judge_error,
+        agent_error or iterator_error or judge_error,
     )
 
 
