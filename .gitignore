@@ -22,3 +22,7 @@ recovery/
 
 # Local evaluation-run history. The schema and tests stay tracked.
 evaluation_runs/
+
+# Observatory frontend build output
+frontend/node_modules/
+frontend/dist/

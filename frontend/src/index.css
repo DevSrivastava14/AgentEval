@@ -1,0 +1,40 @@
+@import "tailwindcss";
+
+@theme {
+  --font-serif: "Newsreader", "Iowan Old Style", Palatino, "Palatino Linotype", serif;
+  --font-sans: "Source Sans 3", "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+  --color-paper: #f5f2ea;
+  --color-paper-deep: #ebe6da;
+  --color-ink: #202a35;
+  --color-cobalt: #3157c8;
+  --color-vermilion: #e66a45;
+  --color-sage: #72917e;
+  --color-line: #dcd8ce;
+  --radius-instrument: 2px;
+}
+
+html {
+  background: var(--color-paper);
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  background-color: var(--color-paper);
+  background-image:
+    linear-gradient(to right, rgb(32 42 53 / 0.045) 1px, transparent 1px),
+    linear-gradient(to bottom, rgb(32 42 53 / 0.045) 1px, transparent 1px);
+  background-size: 28px 28px;
+}
+
+#root {
+  min-height: 100vh;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-cobalt);
+  outline-offset: 3px;
+}
