@@ -18,6 +18,7 @@ if __package__:
         DATASET_PLANS,
         SCHEMA_VERSION,
         SEALED_STATUSES,
+        V1_DATASET_ID,
         associate_stage1,
         compute_aggregates,
         new_run_id,
@@ -25,6 +26,7 @@ if __package__:
         InvalidRunRecord,
         RunStoreError,
     )
+    from .profiles import PROFILE_RECORD_IDS
     from .trace_evidence import extract_trace_evidence
 else:
     from run_store import (
@@ -32,6 +34,7 @@ else:
         DATASET_PLANS,
         SCHEMA_VERSION,
         SEALED_STATUSES,
+        V1_DATASET_ID,
         associate_stage1,
         compute_aggregates,
         new_run_id,
@@ -39,6 +42,7 @@ else:
         InvalidRunRecord,
         RunStoreError,
     )
+    from profiles import PROFILE_RECORD_IDS
     from trace_evidence import extract_trace_evidence
 
 ENTRYPOINT = "evaluations/eval_all.py"
@@ -218,6 +222,7 @@ class EvaluationRun:
         judge: dict,
         prompt_sha256: str,
         cases: list[dict],
+        profile_name: str | None = None,
     ):
         self.run_id = run_id
         self.created_at = created_at
@@ -234,6 +239,7 @@ class EvaluationRun:
         self.judge = judge
         self.prompt_sha256 = prompt_sha256
         self.cases = cases
+        self.profile_name = profile_name
         self.failure = None
         self.stage1 = None
         self._stage1_missing = False
@@ -413,11 +419,22 @@ class EvaluationRun:
             self.dataset_version != plan["version"]
             or self.dataset_v1_used is not plan["dataset_v1_used"]
             or self.dataset_reference_date != plan["reference_date"]
-            or len(self.cases) != plan["case_count"]
         ):
-            raise InvalidRunRecord(
-                f"{self.dataset_id} plans exactly {plan['case_count']} cases"
-            )
+            raise InvalidRunRecord(f"{self.dataset_id} plans exactly {plan['case_count']} cases")
+        if self.profile_name is None:
+            if len(self.cases) != plan["case_count"]:
+                raise InvalidRunRecord(
+                    f"{self.dataset_id} plans exactly {plan['case_count']} cases"
+                )
+        else:
+            if self.dataset_id != V1_DATASET_ID:
+                raise InvalidRunRecord("profile is valid only for agenteval-dataset-v1")
+            if self.profile_name not in PROFILE_RECORD_IDS:
+                raise InvalidRunRecord(f"unknown profile {self.profile_name!r}")
+            expected_ids = list(PROFILE_RECORD_IDS[self.profile_name])
+            actual_ids = [case["record_id"] for case in self.cases]
+            if actual_ids != expected_ids:
+                raise InvalidRunRecord("stored cases do not match the profile")
         if (
             plan["reference_date"] is not None
             and self.agent_clock_date != plan["reference_date"]
@@ -439,7 +456,7 @@ class EvaluationRun:
             "dataset": {
                 "id": self.dataset_id,
                 "version": self.dataset_version,
-                "case_count": len(self.cases),
+                "case_count": plan["case_count"],
                 "dataset_v1_used": self.dataset_v1_used,
                 "reference_date": self.dataset_reference_date,
             },
@@ -459,6 +476,14 @@ class EvaluationRun:
             "cases": self.cases,
             "aggregates": compute_aggregates(self.cases),
         }
+        if self.profile_name is not None:
+            completed = sum(case["case_status"] == "completed" for case in self.cases)
+            run["profile"] = {
+                "name": self.profile_name,
+                "selected_record_ids": [case["record_id"] for case in self.cases],
+                "expected_count": len(self.cases),
+                "completed_count": completed,
+            }
         return run
 
     def _status(self) -> str:

@@ -49,7 +49,7 @@ The authoritative write-up in this checkout is `AGENTEVALS_PROJECT_DETAILS.md`.
 - [x] **Day 10 — Evaluation Run Storage and History** — Completed
 - [x] **Day 11 — Observatory Dashboard** — Completed
 - [x] **Day 12 — Run Comparison and Regression Detection** — Completed
-- [ ] **Day 13 — Engineering Quality and Evaluation Profiles** — Not started
+- [x] **Day 13 — Engineering Quality and Evaluation Profiles** — Completed
 - [ ] **Day 14 — Evaluation Reliability** — Not started
 - [ ] **Day 15 — Progressive Live Evaluation, Final Validation and Closeout** — Not started
 
@@ -146,14 +146,46 @@ The authoritative write-up in this checkout is `AGENTEVALS_PROJECT_DETAILS.md`.
 
 ### Day 13 — Engineering Quality and Evaluation Profiles
 
-- **Status:** Not started
+- **Status:** Completed for the offline profile implementation. No live evaluation was run, and no model API was called.
 - **Objective:** Bring the implementation to a strong engineering standard, and add three deterministic evaluation profiles over the existing 26 scoring goldens.
 - **Planned work:** Quick, Standard, and Full profiles. Tests and failure-path coverage. Configuration and error-handling review. Logging and reproducibility where they earn their cost. Dependency and setup review. A CI check only where the test workflow justifies it.
-- **Deliverable:** Three named profiles and a tighter offline test and setup baseline. Full remains the authoritative benchmark.
-- **Profiles:** Selection is deterministic and follows scenario coverage. It is not random. Quick contains 5–7 representative cases and is for frequent development checks and the first pipeline check. Standard contains 15–20 cases, includes every Quick case, and is the broader check before the full benchmark. Full contains all 26 scoring goldens. Quick is a subset of Standard. Standard is a subset of Full. The selection covers success, rejection, boundary, tool-use, failure, and adversarial scenarios that the 26 scoring goldens already contain. No scoring golden is permanently removed or replaced. No new golden and no new metric are added.
-- **Run record:** Each profile run records the profile name, the exact selected case ids, the expected case count, and the actual completed case count. Dataset version and the existing reproducibility fields stay on the run. All seven metrics keep honest execution states: a numeric score, including zero; a null score; a missing verdict; an evaluation error; and not run. Historical runs remain readable.
-- **Schema constraint:** `agenteval-run-v1` rejects unknown fields. `runner` allows only `entrypoint` and `remaining_only`. `dataset.case_count` for `agenteval-dataset-v1` must be 26, and the saved case list must have that same length. A 5–20 case file is therefore invalid today. Day 13 does not invent a second dataset id and does not hide the 26-case plan. The smallest compatible record is an optional profile block that old runs may omit: profile name, selected record ids, expected count, and completed count, while `dataset` still names dataset v1, its version, and its reference date. That is a schema change, and it is justified only because the current exact-key rules cannot store a subset. It is not a new schema family and not a database.
-- **Scope note:** Profiles are selection lists over the existing 26 scoring records. Quarantined and unresolved records stay out of the scoring set. Execution stays synchronous.
+- **Deliverable:** Three named profiles over the existing scoring records. Full remains the authoritative benchmark. The closeout details are below.
+- **Profiles:** Selection is deterministic and follows the approved ids. It is not random. Quick has 6 cases: `d6-01`, `d6-09`, `d6-12`, `d6-17`, `d6-20`, `d6-22`. Standard has 18 cases: `legacy-03`, `legacy-05`, `legacy-07`, `d6-01`, `d6-04`, `d6-05`, `d6-06`, `d6-09`, `d6-10`, `d6-12`, `d6-13`, `d6-16`, `d6-17`, `d6-18`, `d6-19`, `d6-20`, `d6-21`, `d6-22`. Full has all 26 scoring records in dataset-file order: `legacy-03`, `legacy-04`, `legacy-05`, `legacy-07`, then `d6-01` through `d6-22`. Quick is a subset of Standard. Standard is a subset of Full. `legacy-01`, `legacy-02`, and `legacy-06` stay out. No scoring golden is permanently removed or replaced. No new golden and no new metric are added.
+- **Run record:** A profile run stores only its selected cases. It records `profile.name`, `selected_record_ids`, `expected_count`, and `completed_count`. `expected_count` equals the selected ids and the stored cases. `completed_count` counts stored cases whose status is exactly `completed`. `dataset.id`, version, reference date, and `dataset.case_count` stay `agenteval-dataset-v1`, `agenteval-dataset-v1`, `2026-11-04`, and 26. Plain `--dataset-v1` still runs the 26 scoring records and omits `profile`. `--profile full` runs those same 26 records and includes the profile object. `--profile` without `--dataset-v1` is rejected.
+- **Schema constraint:** `agenteval-run-v1` still rejects unknown fields. `profile` is optional. Old records that omit it stay valid. A present profile must use the four approved keys and one of the three names, and its ids must match the canonical list and the stored cases. `dataset.case_count` for dataset v1 remains 26 even when fewer cases are stored. The run-list index fields are unchanged. This is not a new schema family and not a database.
+- **Scope note:** Profiles are selection lists over the existing 26 scoring records. Quarantined and unresolved records stay out of the scoring set. Execution stays synchronous. No CI workflow was added. The repository has no project ruff, mypy, or pytest configuration. Offline tests are unittest modules.
+
+#### Closeout
+
+`evaluations/profiles.py` `select_profile` returns one fixed list. `evaluations/eval_all.py` builds the DeepEval iterator, the agent loop, `plan_cases`, and the stage-1 association from that same list. `evaluations/eval_persistence.py` `EvaluationRun.finish` writes the dataset plan count and adds `profile` only when a profile name was set. `evaluations/run_store.py` `validate_run` accepts the optional object. `backend/app/schemas/runs.py` `RunRecord` returns it on detail and omits it when the stored record has no profile key. `RunSummary` is unchanged.
+
+These offline commands passed. They do not prove live agent behavior.
+
+- `.\.venv\Scripts\python.exe evaluations\test_profiles.py` — 12 passed
+- `.\.venv\Scripts\python.exe evaluations\test_eval_persistence.py` — 20 passed
+- `.\.venv\Scripts\python.exe evaluations\test_run_store.py` — 14 passed, including token-count normalization
+- `.\.venv\Scripts\python.exe evaluations\test_dataset_v1.py` — 11 passed
+- `.\.venv\Scripts\python.exe evaluations\test_dataset_v1_runner.py` — 12 passed
+- `.\.venv\Scripts\python.exe evaluations\test_nvidia_rate_limit.py` — 12 passed
+- `.\.venv\Scripts\python.exe evaluations\test_trace_evidence.py` — 16 passed
+- `.\.venv\Scripts\python.exe evaluations\test_graph_failures.py` — 6 passed
+- `.\.venv\Scripts\python.exe evaluations\test_tool_evaluation.py` — 18 passed
+- `.\.venv\Scripts\python.exe agent\test_clock.py` — 4 passed
+- `.\.venv\Scripts\python.exe agent\test_eligibility.py` — 9 passed
+- `.\.venv\Scripts\python.exe agent\test_ticket.py` — 15 passed
+- `.\.venv\Scripts\python.exe agent\test_ticket_outcome.py` — 17 passed
+- `.\.venv\Scripts\python.exe backend\tests\test_api.py` — 12 passed
+- `.\.venv\Scripts\python.exe backend\tests\test_dashboard_contract.py` — 1 passed
+- `.\.venv\Scripts\python.exe backend\tests\test_dashboard_scenarios.py` — 1 passed
+- `npm test` in `frontend/` — 54 passed, 0 failed
+- `npm run lint` in `frontend/` — oxlint passed with no findings
+- `npm run build` in `frontend/` — Vite production build passed
+
+The profile tests cover exact ids, order, both subset relationships, an unknown profile, a profile without `--dataset-v1`, an unchanged dataset after selection, Quick, Standard, and Full persistence, a plain 26-case record with no profile key, an original-seven record with no profile key, a first-case Quick agent failure with `expected_count` 6 and `completed_count` 0, and rejection of stored case ids that do not match the profile. The API test checks detail JSON against the stored Quick run and checks that the list summary has no profile field. The frontend comparison test treats a dataset v1 case missing from the shorter run as a coverage difference, and it does not count that case as newly failing.
+
+No live evaluation or model API call was made. The production store was not given a profile run.
+
+Remaining limitations: Observatory screens do not display the profile name. The history register still shows `dataset.case_count` 26, so a finished Quick run reads as 6 sealed cases out of 26. Comparison still does not treat temperature, the judge token limit, timeout, retries, the answer formatter, rubric parameters, per-metric `evaluation_model`, `agent_clock_date`, `runner.entrypoint`, or timing as partial-comparability fields. Passing these offline suites does not prove that a live Quick, Standard, or Full run will finish.
 
 ### Day 14 — Evaluation Reliability
 
@@ -634,11 +666,12 @@ No LLM judge is called. DeepEval Tool Correctness is unchanged.
 
 ## 14. Current Project Status
 
-- **Overall status:** Day 12 comparison complete. A live 26-case evaluation is still outstanding.
-- **Completed days:** 12/15
-- **Roadmap:** Finalized at 15 days on this log. Days 1–12 are the completed record. Days 13–15 are not started. The plan ends on Day 15. Quick, then Standard, then Full is the Day 15 live sequence. Full is all 26 scoring goldens.
-- **Current phase:** Evaluation runs can be stored as validated JSON and compared in Observatory. The default runner still evaluates the original seven goldens on the system date. `python evaluations/eval_all.py --dataset-v1` selects the 26 scoring records, leaves the seven goldens unchanged, and sets the agent clock to the dataset reference date `2026-11-04`. That command has not been live-run. Live prompt injection was not run. The Day 7 checker and the five open Day 6 policy questions are unchanged. The production store is empty.
-- **Next planned day:** Day 13 — Engineering Quality and Evaluation Profiles
+- **Overall status:** Day 13 profiles are implemented and checked offline. A live profile run and a live 26-case evaluation are still outstanding.
+- **Completed days:** 13/15
+- **Roadmap:** Finalized at 15 days on this log. Days 1–13 are the completed record. Days 14–15 are not started. The plan ends on Day 15. Quick, then Standard, then Full is the Day 15 live sequence. Full is all 26 scoring goldens.
+- **Current phase:** Evaluation runs can be stored as validated JSON and compared in Observatory. The default runner still evaluates the original seven goldens on the system date. `python evaluations/eval_all.py --dataset-v1` selects the 26 scoring records and omits profile metadata. Adding `--profile quick`, `--profile standard`, or `--profile full` selects that profile, keeps dataset v1, and stores the profile object. Neither command has been live-run. Live prompt injection was not run. The Day 7 checker and the five open Day 6 policy questions are unchanged. The production store is empty.
+- **Next planned day:** Day 14 — Evaluation Reliability
+- **Day 13 status:** Completed for the offline profile implementation. See the Day 13 section above. No live evaluation was run, and no model API was called. Offline tests do not prove live agent behavior.
 - **Day 12 status:** Completed for the read-only comparison engine and Compare page. See the Day 12 summary below. No live evaluation was run, and no real saved run was compared.
 - **Day 11 status:** Completed for the read-only dashboard. See the Day 11 summary below. The seven metric slots are shown, including a stage that was not run. No live evaluation was run, and no 26-case score is claimed.
 - **Day 10 status:** Completed. See the summary below. One hundred twenty-four offline tests passed before the Day 10 commit. No refund agent, model API, or live evaluation was run.
@@ -842,6 +875,12 @@ The final Day 12 inspection was read-only. It re-ran `npm test`, `npm run lint`,
 4. Partial comparability does not currently use agent or judge temperature, the judge token limit, timeout, retries, the answer formatter, rubric parameters, per-metric `evaluation_model`, `agent_clock_date`, `runner.entrypoint`, or timing. A difference in one of those fields does not, by itself, make the runs partially comparable.
 5. `list_runs` can rewrite `index.json` when the index disagrees with the scanned files. That is existing store behavior. The empty index matches the empty directory, and no such rewrite occurred for this closeout. Compare does not create a run record.
 6. The Day 11 Observatory implementation and the Day 12 comparison implementation are being committed and pushed in this closeout. Unrelated model, rate-limiter, dataset, and persistence edits stay uncommitted.
+
+### Day 13 summary
+
+The profile implementation and its offline closeout are in the Day 13 section above. Quick stores 6 selected cases, Standard stores 18, and Full stores the same 26 scoring records as plain `--dataset-v1`. A profile run keeps `dataset.case_count` at 26 and adds `profile` only when `--profile` is used. Old records that omit `profile` stay valid. The run-list fields are unchanged.
+
+The closeout ran 180 Python tests, 54 frontend tests, oxlint, and the Vite production build. All passed. No live evaluation or model API call was made. Those offline results do not prove live agent behavior. Observatory does not yet display the profile name, and the register still shows the dataset size of 26.
 
 ---
 

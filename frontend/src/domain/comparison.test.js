@@ -218,6 +218,47 @@ test("original-seven and dataset v1 are incompatible and are not paired", () => 
   assert.match(result.coverage.note, /not regressions/)
 })
 
+test("a shorter dataset v1 case list is coverage and not an extra regression", () => {
+  const sharedInput = "I am user124, I would like a refund for the notebook"
+  const baseline = shell({
+    dataset: v1Dataset(26),
+    cases: [
+      goldenCase(0, sharedInput, {
+        record_id: "d6-01",
+        stage2: [metric("Tool Correctness", 1, true)],
+      }),
+      goldenCase(1, "I am user131, I would like a refund for the desk_lamp", {
+        record_id: "d6-09",
+        stage2: [metric("Tool Correctness", 0, false)],
+      }),
+    ],
+  })
+  const candidate = shell({
+    dataset: v1Dataset(26),
+    run_id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+    cases: [
+      goldenCase(0, sharedInput, {
+        record_id: "d6-01",
+        stage2: [metric("Tool Correctness", 1, true)],
+      }),
+    ],
+  })
+  const result = compareRuns(baseline, candidate)
+  assert.equal(result.identity_rule, "record_id")
+  assert.equal(result.dataset.baseline.case_count, 26)
+  assert.equal(result.dataset.candidate.case_count, 26)
+  assert.equal(result.coverage.paired.length, 1)
+  assert.equal(result.coverage.baseline_only.length, 1)
+  assert.equal(result.coverage.baseline_only[0].record_id, "d6-09")
+  assert.equal(result.coverage.candidate_only.length, 0)
+  const unmatched = result.cases.find((item) => item.relationship === "baseline_only")
+  assert.equal(unmatched.classification, "coverage_difference")
+  const tool = result.stage2.find((item) => item.name === "Tool Correctness")
+  assert.equal(tool.cases.length, 1)
+  assert.equal(tool.transitions.newly_failing, 0)
+  assert.equal(row(result, "stage2", "Tool Correctness", "record:d6-01").classification, "unchanged_passing")
+})
+
 test("the same dataset id with a different version is not paired", () => {
   const baseline = shell({ dataset: v1Dataset(1), cases: [goldenCase(0, "refund", { record_id: "row-a" })] })
   const candidate = shell({

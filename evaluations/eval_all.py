@@ -45,6 +45,7 @@ if __package__:
         unsaved_message,
     )
     from .dataset_v1_plan import V1_DATASET_ID, scoring_case_plans
+    from .profiles import ensure_profile_dataset, select_profile, ProfileError
     from .execution_order import (
         LLMCallGate,
         drive_case,
@@ -70,6 +71,7 @@ else:
         unsaved_message,
     )
     from dataset_v1_plan import V1_DATASET_ID, scoring_case_plans
+    from profiles import ensure_profile_dataset, select_profile, ProfileError
     from execution_order import (
         LLMCallGate,
         drive_case,
@@ -309,11 +311,25 @@ def main():
         "--dataset-v1",
         action="store_true",
         help=(
-            "Evaluate the 26 dataset v1 scoring records. "
+            "Use dataset v1. Alone, this runs all 26 scoring records. "
+            "With --profile quick or --profile standard, only that profile runs. "
+            "--profile full still runs all 26 scoring records. "
             "The original seven goldens stay unchanged."
         ),
     )
+    parser.add_argument(
+        "--profile",
+        choices=("quick", "standard", "full"),
+        help=(
+            "Run a dataset v1 profile. Requires --dataset-v1. "
+            "full runs every scoring record and stores profile metadata."
+        ),
+    )
     args = parser.parse_args()
+    try:
+        ensure_profile_dataset(args.profile, args.dataset_v1)
+    except ProfileError as exc:
+        parser.error(str(exc))
 
     load_dotenv()
 
@@ -341,15 +357,26 @@ def main():
     require_synchronous_runner(async_config.run_async)
 
     test_cases = []
+    profile_name = None
     if args.dataset_v1:
-        plans = scoring_case_plans()
+        if args.profile:
+            plans = select_profile(args.profile)
+            profile_name = args.profile
+        else:
+            plans = scoring_case_plans()
         source_goldens = [_golden_from_plan(plan) for plan in plans]
         record_ids = [plan["record_id"] for plan in plans]
         dataset_plan = DATASET_PLANS[V1_DATASET_ID]
-        print(
-            f"Running dataset {V1_DATASET_ID} version {dataset_plan['version']}: "
-            f"{len(source_goldens)} scoring records."
-        )
+        if profile_name is None:
+            print(
+                f"Running dataset {V1_DATASET_ID} version {dataset_plan['version']}: "
+                f"{len(source_goldens)} scoring records."
+            )
+        else:
+            print(
+                f"Running profile {profile_name} on dataset {V1_DATASET_ID} "
+                f"version {dataset_plan['version']}: {len(source_goldens)} cases."
+            )
         print("The original seven goldens are not this run.")
     else:
         source_goldens = dataset.goldens
@@ -416,6 +443,7 @@ def main():
             [_planned_golden(golden) for golden in source_goldens],
             record_ids,
         ),
+        profile_name=profile_name,
     )
     agent_error = None
     agent_started = time.perf_counter()

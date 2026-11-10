@@ -27,6 +27,7 @@ from run_store import (  # noqa: E402
     PLANNED_CASES,
     SCHEMA_VERSION,
     STAGE1_METRIC_NAMES,
+    _normalize_token_count,
     associate_stage1,
     compute_aggregates,
     get_run,
@@ -306,7 +307,17 @@ def _completed_run(**overrides):
     return run
 
 
-def _export(inputs, start, *, end=None, metric_names=None, tool_name="get_user_purchase_history", output="book 23"):
+def _export(
+    inputs,
+    start,
+    *,
+    end=None,
+    metric_names=None,
+    tool_name="get_user_purchase_history",
+    output="book 23",
+    input_tokens=10,
+    output_tokens=4,
+):
     end = start if end is None else end
     metric_names = list(metric_names or STAGE1_METRIC_NAMES)
     cases = []
@@ -341,8 +352,8 @@ def _export(inputs, start, *, end=None, metric_names=None, tool_name="get_user_p
                             "status": "SUCCESS",
                             "startTime": start,
                             "endTime": end,
-                            "inputTokenCount": 10,
-                            "outputTokenCount": 4,
+                            "inputTokenCount": input_tokens,
+                            "outputTokenCount": output_tokens,
                             "input": {"messages": [{"reasoning_content": MARKER}]},
                             "output": {"messages": [{"content": MARKER}]},
                         }
@@ -935,6 +946,103 @@ class RunStoreTests(unittest.TestCase):
         listed = [item["run_id"] for item in list_runs(self.root)]
         self.assertIn(third["run_id"], listed)
         self.assertIn(run["run_id"], listed)
+
+    def test_token_counts_keep_whole_numbers_and_reject_other_values(self):
+        self.assertIsNone(_normalize_token_count(None, "input_token_count"))
+        self.assertIsNone(_normalize_token_count(None, "output_token_count"))
+        for label in ("input_token_count", "output_token_count"):
+            preserved = _normalize_token_count(10, label)
+            self.assertEqual(preserved, 10)
+            self.assertIs(type(preserved), int)
+            converted = _normalize_token_count(760.0, label)
+            self.assertEqual(converted, 760)
+            self.assertIs(type(converted), int)
+            for value in (
+                760.5,
+                True,
+                False,
+                float("nan"),
+                float("inf"),
+                float("-inf"),
+                "760",
+                -1,
+                -1.0,
+            ):
+                with self.subTest(label=label, value=value):
+                    with self.assertRaises(InvalidRunRecord):
+                        _normalize_token_count(value, label)
+
+        one = _association_plan(1)
+        payload = _export(
+            ["refund case 0"],
+            STARTED,
+            input_tokens=760.0,
+            output_tokens=100.0,
+        )
+        attached = associate_stage1(payload, one, _window())
+        span = attached["case_stage1"][0]["stage1_trace"]["llm_spans"][0]
+        self.assertEqual(span["input_token_count"], 760)
+        self.assertIs(type(span["input_token_count"]), int)
+        self.assertEqual(span["output_token_count"], 100)
+        self.assertIs(type(span["output_token_count"]), int)
+        case = _case(0, "agent_completed", [], evidence=[_evidence()])
+        planned = _plan([case])
+        case["stage1_metrics"] = attached["case_stage1"][0]["stage1_metrics"]
+        case["stage1_trace"] = attached["case_stage1"][0]["stage1_trace"]
+        run = _shell(
+            planned,
+            status="partial",
+            remaining_only=False,
+            stage1={
+                "status": "attached",
+                "source_sha256": attached["source_sha256"],
+                "attached_ordinals": attached["attached_ordinals"],
+                "reason": None,
+                "tool_alignment": attached["tool_alignment"],
+            },
+            failure={
+                "phase": "judge",
+                "case_ordinal": None,
+                "error_type": "RateLimitError",
+                "error_message": "judge stopped",
+            },
+        )
+        save_run(run, self.root)
+        loaded = get_run(run["run_id"], self.root)
+        loaded_span = loaded["cases"][0]["stage1_trace"]["llm_spans"][0]
+        self.assertEqual(loaded_span["input_token_count"], 760)
+        self.assertIs(type(loaded_span["input_token_count"]), int)
+        self.assertEqual(loaded_span["output_token_count"], 100)
+        self.assertIs(type(loaded_span["output_token_count"]), int)
+
+        absent = _export(
+            ["refund case 0"],
+            STARTED,
+            input_tokens=None,
+            output_tokens=None,
+        )
+        absent_span = associate_stage1(absent, one, _window())["case_stage1"][0]["stage1_trace"]["llm_spans"][0]
+        self.assertIsNone(absent_span["input_token_count"])
+        self.assertIsNone(absent_span["output_token_count"])
+
+        for field, value in (
+            ("input_tokens", 760.5),
+            ("output_tokens", 760.5),
+            ("input_tokens", True),
+            ("output_tokens", False),
+            ("input_tokens", float("nan")),
+            ("output_tokens", float("inf")),
+            ("input_tokens", float("-inf")),
+            ("output_tokens", "760"),
+        ):
+            with self.subTest(boundary=field, value=value):
+                kwargs = {"input_tokens": 10, "output_tokens": 4, field: value}
+                with self.assertRaises(InvalidRunRecord):
+                    associate_stage1(
+                        _export(["refund case 0"], STARTED, **kwargs),
+                        one,
+                        _window(),
+                    )
 
 
 if __name__ == "__main__":

@@ -80,10 +80,45 @@ class ObservatoryApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         body = response.json()
         self.assertEqual(body, stored)
+        self.assertNotIn("profile", body)
         self.assertEqual(body["aggregates"]["stage1"], [])
         self.assertEqual(len(body["aggregates"]["stage2"]), 1)
         self.assertEqual(body["aggregates"]["stage2"][0]["not_scored"], 0)
         self.assertNotIn("derived_mean", body["aggregates"]["stage1"])
+
+    def test_profile_detail_keeps_the_field_and_the_list_schema(self):
+        from eval_persistence import commit_run
+        from run_store import SUMMARY_FIELDS, get_run
+
+        import test_profiles
+
+        recorder, _ = test_profiles._profile_recorder("quick")
+        for ordinal in range(6):
+            test_profiles.fixtures._seal(recorder, ordinal)
+        stale = test_profiles.fixtures._export(
+            [case["input"] for case in recorder.cases],
+            test_profiles.fixtures.STARTED,
+            test_profiles.fixtures.STARTED,
+        )
+        recorder.capture_stage1(stale, test_profiles.fixtures.CAPTURED, export_finalized=False)
+        test_profiles.fixtures._stage2(recorder, test_profiles.fixtures.FULL_METRICS, 0.5)
+        commit_run(recorder.finish(**test_profiles.fixtures._timing()), self.root)
+        stored = get_run(recorder.run_id, self.root)
+
+        detail = self.client.get(f"/api/runs/{stored['run_id']}")
+        self.assertEqual(detail.status_code, 200)
+        self.assertEqual(detail.json(), stored)
+        self.assertEqual(detail.json()["profile"]["name"], "quick")
+        self.assertEqual(detail.json()["profile"]["expected_count"], 6)
+        self.assertEqual(detail.json()["dataset"]["case_count"], 26)
+        self.assertEqual(len(detail.json()["cases"]), 6)
+
+        listing = self.client.get("/api/runs")
+        summary = listing.json()["runs"][0]
+        self.assertEqual(set(summary), set(SUMMARY_FIELDS))
+        self.assertNotIn("profile", summary)
+        self.assertEqual(summary["case_count"], 26)
+        self.assertEqual(summary["sealed_cases"], 6)
 
     def test_missing_run_id(self):
         missing = "11111111-1111-4111-8111-111111111111"

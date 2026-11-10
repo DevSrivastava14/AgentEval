@@ -17,8 +17,10 @@ from pathlib import Path
 from typing import Any
 
 if __package__:
+    from .profiles import PROFILE_RECORD_IDS
     from .trace_evidence import OUTCOMES
 else:
+    from profiles import PROFILE_RECORD_IDS
     from trace_evidence import OUTCOMES
 
 SCHEMA_VERSION = "agenteval-run-v1"
@@ -201,7 +203,10 @@ def validate_run(run: dict) -> dict:
     """Raise unless `run` matches agenteval-run-v1. Return the same dictionary."""
     if not isinstance(run, dict):
         raise InvalidRunRecord("run must be an object")
-    _exact_keys(run, TOP_LEVEL_FIELDS, "run")
+    allowed = set(TOP_LEVEL_FIELDS)
+    if "profile" in run:
+        allowed.add("profile")
+    _exact_keys(run, allowed, "run")
     if run["schema_version"] != SCHEMA_VERSION:
         raise UnsupportedSchema(
             f"schema_version must be {SCHEMA_VERSION!r}, got {run['schema_version']!r}"
@@ -227,11 +232,18 @@ def validate_run(run: dict) -> dict:
     _validate_timing(run["timing"])
     if _contains_key(run, "reasoning_content"):
         raise InvalidRunRecord("reasoning_content is not stored")
+    if "profile" in run:
+        if run["dataset"]["id"] != V1_DATASET_ID:
+            raise InvalidRunRecord("profile is valid only for agenteval-dataset-v1")
+        _validate_profile_object(run["profile"])
+        stored_count = run["profile"]["expected_count"]
+    else:
+        stored_count = run["dataset"]["case_count"]
     cases = _validate_cases(
         run["cases"],
         config_metrics,
         run["dataset"]["id"],
-        run["dataset"]["case_count"],
+        stored_count,
     )
     _validate_stage1_header(run["stage1"], run["runner"], cases)
     _validate_case_stage_payloads(run["stage1"], cases)
@@ -239,7 +251,9 @@ def validate_run(run: dict) -> dict:
     expected = compute_aggregates(cases)
     if run["aggregates"] != expected:
         raise InvalidRunRecord("aggregates do not match the case verdicts")
-    if run["dataset"]["case_count"] != len(cases):
+    if "profile" in run:
+        _validate_profile_cases(run["profile"], cases)
+    elif run["dataset"]["case_count"] != len(cases):
         raise InvalidRunRecord("dataset.case_count must equal the number of cases")
     return run
 
@@ -571,6 +585,44 @@ def _validate_timing(timing: object) -> None:
         value = timing[field]
         if value is not None:
             _number(value, f"timing.{field}")
+
+
+def _validate_profile_object(profile: object) -> None:
+    if not isinstance(profile, dict):
+        raise InvalidRunRecord("profile must be an object")
+    _exact_keys(
+        profile,
+        {"name", "selected_record_ids", "expected_count", "completed_count"},
+        "profile",
+    )
+    name = profile["name"]
+    if name not in PROFILE_RECORD_IDS:
+        raise InvalidRunRecord(f"unknown profile {name!r}")
+    selected = profile["selected_record_ids"]
+    if not isinstance(selected, list) or any(not isinstance(item, str) or not item for item in selected):
+        raise InvalidRunRecord("profile.selected_record_ids must be non-empty strings")
+    canonical = list(PROFILE_RECORD_IDS[name])
+    if selected != canonical:
+        raise InvalidRunRecord(f"profile selected_record_ids do not match {name}")
+    if not _is_strict_int(profile["expected_count"]):
+        raise InvalidRunRecord("profile.expected_count must be an integer")
+    if profile["expected_count"] != len(canonical):
+        raise InvalidRunRecord("profile.expected_count must equal the selected record ids")
+    if not _is_strict_int(profile["completed_count"]):
+        raise InvalidRunRecord("profile.completed_count must be an integer")
+    if profile["completed_count"] < 0 or profile["completed_count"] > profile["expected_count"]:
+        raise InvalidRunRecord("profile.completed_count is outside the selected cases")
+
+
+def _validate_profile_cases(profile: dict, cases: list[dict]) -> None:
+    if len(cases) != profile["expected_count"]:
+        raise InvalidRunRecord("profile.expected_count must equal the number of stored cases")
+    actual = [case["record_id"] for case in cases]
+    if actual != profile["selected_record_ids"]:
+        raise InvalidRunRecord("stored record ids do not match the profile")
+    completed = sum(case["case_status"] == "completed" for case in cases)
+    if profile["completed_count"] != completed:
+        raise InvalidRunRecord("profile.completed_count does not match completed cases")
 
 
 def _validate_cases(
@@ -949,6 +1001,31 @@ def _stage1_metrics(metrics: object) -> list[dict] | None:
     return copied
 
 
+def _normalize_token_count(value: object, label: str) -> int | None:
+    """Return a token count as null or a non-negative integer.
+
+    DeepEval declares these counts as optional floats. A finite float is
+    accepted only when it is already a whole number, and only then converted.
+    """
+    if value is None:
+        return None
+    if isinstance(value, bool):
+        raise InvalidRunRecord(f"{label} must be an integer")
+    if isinstance(value, int):
+        if value < 0:
+            raise InvalidRunRecord(f"{label} must be zero or positive")
+        return value
+    if isinstance(value, float):
+        if value != value or value in {float("inf"), float("-inf")}:
+            raise InvalidRunRecord(f"{label} must be finite")
+        if not value.is_integer():
+            raise InvalidRunRecord(f"{label} must be a whole number")
+        if value < 0:
+            raise InvalidRunRecord(f"{label} must be zero or positive")
+        return int(value)
+    raise InvalidRunRecord(f"{label} must be an integer")
+
+
 def _minimize_trace(trace: object) -> dict | None:
     if not isinstance(trace, dict):
         return None
@@ -972,8 +1049,14 @@ def _minimize_trace(trace: object) -> dict | None:
                 "status": span.get("status"),
                 "start_time": span.get("startTime"),
                 "end_time": span.get("endTime"),
-                "input_token_count": span.get("inputTokenCount"),
-                "output_token_count": span.get("outputTokenCount"),
+                "input_token_count": _normalize_token_count(
+                    span.get("inputTokenCount"),
+                    "input_token_count",
+                ),
+                "output_token_count": _normalize_token_count(
+                    span.get("outputTokenCount"),
+                    "output_token_count",
+                ),
             }
         )
     tool_spans = []

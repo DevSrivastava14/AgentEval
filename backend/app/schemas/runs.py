@@ -97,6 +97,15 @@ class PromptRecord(BaseModel):
     sha256: str
 
 
+class ProfileRecord(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: Literal["quick", "standard", "full"]
+    selected_record_ids: list[str]
+    expected_count: int
+    completed_count: int
+
+
 class MetricConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -295,6 +304,14 @@ class RunRecord(BaseModel):
     stage1: Stage1Header
     cases: list[CaseRecord]
     aggregates: Aggregates
+    profile: ProfileRecord | None = None
+
+    @model_serializer(mode="wrap")
+    def _omit_absent_profile(self, serializer):
+        data = serializer(self)
+        if "profile" not in self.model_fields_set:
+            data.pop("profile", None)
+        return data
 
 
 class CaseResponse(BaseModel):
