@@ -1,9 +1,5 @@
 import { NavLink } from "react-router-dom"
-
-const PRIMARY_NAV = [
-  { to: "/", label: "Overview", end: true },
-  { to: "/runs", label: "Register", end: false },
-]
+import { PRIMARY_NAV } from "@/navigation"
 
 function InstrumentFrame({ children }) {
   return (

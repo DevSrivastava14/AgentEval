@@ -11,6 +11,7 @@ const MetricsBoard = lazy(() => import("@/pages/run/MetricsBoard").then((module)
 const CaseExplorer = lazy(() => import("@/pages/run/CaseExplorer").then((module) => ({ default: module.CaseExplorer })))
 const TraceLab = lazy(() => import("@/pages/run/TraceLab").then((module) => ({ default: module.TraceLab })))
 const FailureAnalysis = lazy(() => import("@/pages/run/FailureAnalysis").then((module) => ({ default: module.FailureAnalysis })))
+const Compare = lazy(() => import("@/pages/Compare").then((module) => ({ default: module.Compare })))
 
 export default function App() {
   return (
@@ -19,6 +20,7 @@ export default function App() {
       <Routes>
         <Route path="/" element={<Overview />} />
         <Route path="/runs" element={<RunRegister />} />
+        <Route path="/compare" element={<Compare />} />
         <Route path="/runs/:runId" element={<RunShell />}>
           <Route index element={<RunSummary />} />
           <Route path="metrics" element={<MetricsBoard />} />

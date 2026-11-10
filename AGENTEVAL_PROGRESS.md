@@ -33,9 +33,9 @@ The authoritative write-up in this checkout is `AGENTEVALS_PROJECT_DETAILS.md`.
 
 ---
 
-## 2. 14-Day Roadmap
+## 2. 15-Day Roadmap
 
-The 14 days are a development target, not a hard deadline. The schedule can extend when quality, learning, or evaluation correctness needs more time. The details file also allows contingency time, initially up to three extra days, and more if validity, reliability, testing, or understanding requires it. Those extra days are not additional features.
+`AGENTEVALS_PROJECT_DETAILS.md` described 14 development days and allowed contingency time. The finalized plan in this log is 15 days. It ends on Day 15. Days 1–11 below are the completed record and are unchanged. Days 12–15 replace the earlier unfinished Day 12–14 plan. There is no Day 16. The plan does not add a database, distributed workers, a background-job system, or an automatic resume framework.
 
 - [x] **Day 1 — Repository Understanding and Architecture Audit** — Completed
 - [x] **Day 2 — DeepEval and Metric Fundamentals** — Completed
@@ -47,10 +47,11 @@ The 14 days are a development target, not a hard deadline. The schedule can exte
 - [x] **Day 8 — Refund Policy and Agent Reliability** — Completed
 - [x] **Day 9 — Adversarial and Failure Testing** — Completed
 - [x] **Day 10 — Evaluation Run Storage and History** — Completed
-- [ ] **Day 11 — Evaluation Dashboard** — Not started
-- [ ] **Day 12 — Run Comparison and Regression Detection** — Not started
-- [ ] **Day 13 — Engineering Quality and Reproducibility** — Not started
-- [ ] **Day 14 — Final Evaluation, Documentation and Demo** — Not started
+- [x] **Day 11 — Observatory Dashboard** — Completed
+- [x] **Day 12 — Run Comparison and Regression Detection** — Completed
+- [ ] **Day 13 — Engineering Quality and Evaluation Profiles** — Not started
+- [ ] **Day 14 — Evaluation Reliability** — Not started
+- [ ] **Day 15 — Progressive Live Evaluation, Final Validation and Closeout** — Not started
 
 ### Day 1 — Repository Understanding and Architecture Audit
 
@@ -129,33 +130,56 @@ The 14 days are a development target, not a hard deadline. The schedule can exte
 
 ### Day 11 — Evaluation Dashboard
 
-- **Status:** Not started
+- **Status:** Completed
 - **Objective:** Make results understandable through the interface.
 - **Planned work:** Improve the existing interface. Add a metric overview, individual case inspection, expected versus actual behavior, trace information, and failure explanations. Keep the design focused and professional.
-- **Deliverable:** A functional evaluation dashboard.
-- **Scope note:** Inspect the existing interface before extending or replacing it. Do not rewrite a frontend unless the current one makes the required views impractical. Day 1 did not find a Streamlit application in this repository.
+- **Deliverable:** AgentEval Observatory, a read-only FastAPI and React dashboard over validated `evaluation_runs/` records. The closeout is the Day 11 summary below.
+- **Scope note:** Day 1 did not find a Streamlit application. The dashboard was built as a new read-only frontend and API. It does not start an evaluation, and it does not claim a finished 26-case run.
 
 ### Day 12 — Run Comparison and Regression Detection
 
-- **Status:** Not started
-- **Objective:** Compare agent versions and identify regressions.
-- **Planned work:** Compare evaluation runs. Display metric changes. Detect newly failing cases and cases that now pass. Highlight regressions. Inspect case-level differences.
-- **Deliverable:** Run comparison and regression analysis.
-- **Scope note:** Planned comparisons are baseline, dataset coverage, tool correctness, adversarial robustness, agent improvements on a fixed dataset, and regression testing. Judge scores can vary. A small score change is not automatically an improvement.
+- **Status:** Completed
+- **Objective:** Compare saved evaluation runs and identify regressions.
+- **Planned work:** Compare saved runs. Display metric-level improvements and regressions. Identify newly passing and newly failing cases. Inspect case-level differences. Account for differences in evaluation coverage and profiles. Keep Stage 1 and Stage 2 results separate.
+- **Deliverable:** Run comparison and regression analysis in Observatory. The closeout is the Day 12 summary below.
+- **Scope note:** Evaluation profiles are not implemented on Day 12. A case that one run did not include is a coverage difference, not automatically a regression. Stage 1 and Stage 2 stay in separate lists and are not averaged together. Judge scores can vary. A small score change is not automatically an improvement. Historical seven-case runs stay comparable on the cases they share.
 
-### Day 13 — Engineering Quality and Reproducibility
-
-- **Status:** Not started
-- **Objective:** Bring the implementation to a strong engineering standard.
-- **Planned work:** Unit and integration tests. Failure-path testing. Error handling. Configuration validation. Dependency review. Logging and trace review. Reproducible setup. A CI workflow where the test workflow justifies it.
-- **Deliverable:** A tested and reproducible project.
-
-### Day 14 — Final Evaluation, Documentation and Demo
+### Day 13 — Engineering Quality and Evaluation Profiles
 
 - **Status:** Not started
-- **Objective:** Validate the completed platform independently.
-- **Planned work:** Run the complete evaluation suite. Inspect the relevant cases. Verify controlled evaluator mutations. Review regression results. Record genuine experimental findings. Document architecture, methodology, and known limitations. Prepare a concise demonstration.
-- **Deliverable:** The completed AgentEval platform and a final engineering report.
+- **Objective:** Bring the implementation to a strong engineering standard, and add three deterministic evaluation profiles over the existing 26 scoring goldens.
+- **Planned work:** Quick, Standard, and Full profiles. Tests and failure-path coverage. Configuration and error-handling review. Logging and reproducibility where they earn their cost. Dependency and setup review. A CI check only where the test workflow justifies it.
+- **Deliverable:** Three named profiles and a tighter offline test and setup baseline. Full remains the authoritative benchmark.
+- **Profiles:** Selection is deterministic and follows scenario coverage. It is not random. Quick contains 5–7 representative cases and is for frequent development checks and the first pipeline check. Standard contains 15–20 cases, includes every Quick case, and is the broader check before the full benchmark. Full contains all 26 scoring goldens. Quick is a subset of Standard. Standard is a subset of Full. The selection covers success, rejection, boundary, tool-use, failure, and adversarial scenarios that the 26 scoring goldens already contain. No scoring golden is permanently removed or replaced. No new golden and no new metric are added.
+- **Run record:** Each profile run records the profile name, the exact selected case ids, the expected case count, and the actual completed case count. Dataset version and the existing reproducibility fields stay on the run. All seven metrics keep honest execution states: a numeric score, including zero; a null score; a missing verdict; an evaluation error; and not run. Historical runs remain readable.
+- **Schema constraint:** `agenteval-run-v1` rejects unknown fields. `runner` allows only `entrypoint` and `remaining_only`. `dataset.case_count` for `agenteval-dataset-v1` must be 26, and the saved case list must have that same length. A 5–20 case file is therefore invalid today. Day 13 does not invent a second dataset id and does not hide the 26-case plan. The smallest compatible record is an optional profile block that old runs may omit: profile name, selected record ids, expected count, and completed count, while `dataset` still names dataset v1, its version, and its reference date. That is a schema change, and it is justified only because the current exact-key rules cannot store a subset. It is not a new schema family and not a database.
+- **Scope note:** Profiles are selection lists over the existing 26 scoring records. Quarantined and unresolved records stay out of the scoring set. Execution stays synchronous.
+
+### Day 14 — Evaluation Reliability
+
+- **Status:** Not started
+- **Objective:** Make the live evaluation pipeline tolerate the NVIDIA rate limit and keep completed results when a later metric or stage fails.
+- **Planned work:** Respect the configured NVIDIA limit of 40 requests per minute. Handle HTTP 429. Honor `Retry-After` when the response supplies it. Use bounded retries and backoff. Stop when the bound is exhausted and store an explicit evaluation error. Do not invent a score and do not silently skip the metric. Preserve results that already succeeded if a later stage or metric fails. Keep incomplete runs distinct from completed runs. Keep Stage 1 and Stage 2 execution states explicit so Observatory can tell completed, partially completed, failed, and interrupted runs apart.
+- **Deliverable:** Bounded NVIDIA retry behavior and partial-result preservation on the existing JSON run store.
+- **Side effects:** Evaluator retries must not run the agent again. In particular, a retry of a judge request must not call `issue_refund_ticket` a second time. Agent execution and evaluator retry stay separate responsibilities.
+- **Scope note:** Execution stays synchronous. This day does not add Redis, PostgreSQL, another database, distributed workers, a background-job system, or an automatic resume framework. The original final-evaluation and demonstration work moves to Day 15. It is not dropped.
+
+### Day 15 — Progressive Live Evaluation, Final Validation and Closeout
+
+- **Status:** Not started
+- **Objective:** Validate the platform by running Quick, then Standard, then Full, and close the project from the completed full run.
+- **Planned work:** Three live phases, in order, then inspection, documentation, a demonstration, and the final engineering review. Observatory loads the actual full run.
+- **Phase 1 — Quick:** Run the selected 5–7 cases from the 26 scoring goldens. Evaluate all seven metrics. Check case results, traces, metric states, and the saved run. Confirm the infrastructure finishes. Investigate and fix infrastructure errors before leaving this phase.
+- **Phase 2 — Standard:** Start only after Quick has completed successfully. Run the 15–20 case Standard set, including every Quick case. Evaluate all seven metrics. Check rate-limit handling, result consistency, trace integrity, and persistence. Investigate and fix infrastructure errors before leaving this phase.
+- **Phase 3 — Full:** Start only after Standard has completed successfully. Run all 26 scoring goldens. Evaluate all seven metrics. Check case outcomes, traces, metric states, and the saved run. The full benchmark is complete only when those cases and the applicable metrics have finished without an unresolved infrastructure error. Load that saved run into Observatory.
+- **Infrastructure and quality:** Infrastructure success means the selected cases and applicable metrics finished without infrastructure errors. Evaluation quality is the agent's scores and case outcomes. A low score, a failed case, or a legitimate business-rule rejection is not an infrastructure failure. Expectations are not changed to raise scores. A successful Quick or Standard run does not imply that Full will succeed. Each phase is validated on its own.
+- **Stop rule:** An infrastructure error stops the next phase. Investigate it, fix it, and rerun the affected phase. An incomplete run is not marked successful. The full benchmark is not described as passed unless all 26 scoring cases and the applicable metrics have completed successfully.
+- **Closeout:** Inspect the completed full run. Verify all seven metrics and their per-case states. Inspect important failures and unexpected outcomes. Verify reproducibility and regression tests. Finish architecture, methodology, limitations, and setup documentation. Prepare a demonstration of Observatory. Complete the final engineering review.
+- **Scope note:** No golden is added beyond the existing 26 scoring records. No new metric is added. The plan ends on this day.
+
+### Out of scope for Days 12–15
+
+Redis, PostgreSQL, and any other database. Distributed workers. A background-job system. An automatic resume or recovery framework. Goldens beyond the existing 26 scoring records. New evaluation metrics. An architecture rewrite that the profile record or the rate-limit retry does not require. A Day 16.
 
 ---
 
@@ -610,10 +634,13 @@ No LLM judge is called. DeepEval Tool Correctness is unchanged.
 
 ## 14. Current Project Status
 
-- **Overall status:** Day 10 complete
-- **Completed days:** 10/14
-- **Current phase:** Evaluation runs can be stored as validated JSON. The default runner still evaluates the original seven goldens on the system date. `python evaluations/eval_all.py --dataset-v1` selects the 26 scoring records, leaves the seven goldens unchanged, and sets the agent clock to the dataset reference date `2026-11-04`. That command has not been live-run. Live prompt injection was not run. The Day 7 checker and the five open Day 6 policy questions are unchanged.
-- **Next planned day:** Day 11 — Evaluation Dashboard
+- **Overall status:** Day 12 comparison complete. A live 26-case evaluation is still outstanding.
+- **Completed days:** 12/15
+- **Roadmap:** Finalized at 15 days on this log. Days 1–12 are the completed record. Days 13–15 are not started. The plan ends on Day 15. Quick, then Standard, then Full is the Day 15 live sequence. Full is all 26 scoring goldens.
+- **Current phase:** Evaluation runs can be stored as validated JSON and compared in Observatory. The default runner still evaluates the original seven goldens on the system date. `python evaluations/eval_all.py --dataset-v1` selects the 26 scoring records, leaves the seven goldens unchanged, and sets the agent clock to the dataset reference date `2026-11-04`. That command has not been live-run. Live prompt injection was not run. The Day 7 checker and the five open Day 6 policy questions are unchanged. The production store is empty.
+- **Next planned day:** Day 13 — Engineering Quality and Evaluation Profiles
+- **Day 12 status:** Completed for the read-only comparison engine and Compare page. See the Day 12 summary below. No live evaluation was run, and no real saved run was compared.
+- **Day 11 status:** Completed for the read-only dashboard. See the Day 11 summary below. The seven metric slots are shown, including a stage that was not run. No live evaluation was run, and no 26-case score is claimed.
 - **Day 10 status:** Completed. See the summary below. One hundred twenty-four offline tests passed before the Day 10 commit. No refund agent, model API, or live evaluation was run.
 - **Day 9 status:** Completed. See the summary below. Seventy-two offline tests passed in the closeout commands. No refund agent, model API, or live evaluation was run. The owner has not independently re-run this suite.
 - **Day 8 status:** Completed. See the summary below. Sixty-nine offline tests passed. No agent evaluation, model API, or live refund conversation was run during final verification.
@@ -660,7 +687,7 @@ Implemented work is the scenario catalogue, the trace extractor, the graph tests
 
 ### Day 10 summary
 
-Implemented work is the run store, the runner integration, and the interrupted-iterator correction. Tested work is the offline suite below. No live evaluation was run, and no live score is claimed.
+Implemented work is the run store, the runner integration, and the interrupted-iterator correction. Tested work is the offline suite below. That checkpoint has no completed live run, and no live score is claimed. The later live attempts are recorded in the closeout below.
 
 1. **Persistence architecture.** `evaluations/run_store.py` is independent of the refund agent, DeepEval, and model clients. `evaluations/eval_persistence.py` builds one record from answers, tool evidence, stage-1 bytes, and stage-2 verdicts the runner already collected. `evaluations/eval_all.py` calls it. The store root is `evaluation_runs/` at the repository root. That directory is gitignored. The schema and tests stay tracked.
 2. **Schema and validation.** The schema version is `agenteval-run-v1`. A run has exactly seven cases for dataset id `original-seven-goldens`. `dataset_v1_used` is false and `prompt.version` is null. The prompt is stored only as a SHA-256. Case statuses are `not_run`, `agent_failed`, `agent_completed`, `judge_failed`, and `completed`. Run statuses are `completed`, `partial`, and `failed`. Sealed cases must form a prefix. Stage-1 and stage-2 metric names, thresholds, ordinals, and timestamps are checked. Bools are rejected where an integer is required. `reasoning_content` is rejected anywhere in the record. `validate_run` recomputes aggregates and rejects a mismatch.
@@ -668,12 +695,12 @@ Implemented work is the run store, the runner integration, and the interrupted-i
 4. **Stage 1 and Stage 2.** Stage-1 association reads the bytes of `.deepeval/.latest_run_full.json` and binds them by ordered inputs, the four trace-metric names, and a time window of two seconds around the run. Tool-name mismatch is recorded as `differ` and still attaches. Stage-2 verdicts are copied from `EvaluationResult` and are not recomputed. The two stages stay in separate lists. Aggregates do not average them together, and a missing score stays null.
 5. **Partial runs and failures.** A case is sealed only after both `agent.invoke` and `customer_answer` return. `extract_trace_evidence` then keeps the tool name, arguments, content, and status on that sealed case. An agent exception marks that case `agent_failed`, leaves later cases `not_run`, and skips the judge. A judge exception keeps sealed answers, tool evidence, and any attached stage 1, and leaves stage 2 empty. If saving fails, the runner prints `Evaluation run was not saved` and does not describe the run as saved. When an agent or judge error and a save error both exist, the save error is raised with the original error as its cause.
 6. **Interrupted generator.** `dataset.evals_iterator()` writes the stage-1 file only after its own yield loop, in `wrap_up_test_run`. The runner keeps that generator in `goldens`. A `break` leaves it suspended, so Python does not run the write. The runner closes a suspended generator before it reads the file. Closure does not run the write. A completed iterator can still attach the export. An interrupted full run that finds a file stores `rejected` with reason `iterator_not_finalized` and the SHA-256 of those bytes, and does not copy that file's scores. `--remaining-only` does not read a stage-1 file and stores `not_applicable`.
-7. **Offline coverage.** Before the Day 10 commit, all 124 tests passed and no suite failed: `evaluations/test_eval_persistence.py` 20, `evaluations/test_run_store.py` 13, `evaluations/test_trace_evidence.py` 16, `evaluations/test_graph_failures.py` 6, `evaluations/test_tool_evaluation.py` 18, `evaluations/test_dataset_v1.py` 10, `agent/test_ticket.py` 15, `agent/test_ticket_outcome.py` 17, and `agent/test_eligibility.py` 9. The project interpreter was `.venv\Scripts\python.exe`. No refund agent, model API, or live evaluation was run.
+7. **Offline coverage.** Before the Day 10 commit, all 124 tests passed and no suite failed: `evaluations/test_eval_persistence.py` 20, `evaluations/test_run_store.py` 13, `evaluations/test_trace_evidence.py` 16, `evaluations/test_graph_failures.py` 6, `evaluations/test_tool_evaluation.py` 18, `evaluations/test_dataset_v1.py` 10, `agent/test_ticket.py` 15, `agent/test_ticket_outcome.py` 17, and `agent/test_eligibility.py` 9. The project interpreter was `.venv\Scripts\python.exe`. That offline check did not run the refund agent, a model API, or a live evaluation.
 8. **Accepted limitation.** A full run that has sealed at least one case, and whose stage-1 iterator did not leave an export file, is not saved. The schema requires a real SHA-256 before a sealed full run can reject stage 1. The runner does not invent that hash. Sealed answers remain only in memory, and the runner reports that the run was not saved. A pre-existing export is hashed and rejected instead, so those answers can be saved without attaching the other run's scores.
 
 ### Dataset v1 scoring runner
 
-This runner was added after the Day 10 storage commit. No live evaluation was run.
+This runner was added after the Day 10 storage commit. Its live attempts are recorded in the closeout below and did not produce a saved run.
 
 1. **Selection.** `python evaluations/eval_all.py --dataset-v1` loads the 26 records whose `scoring_status` is `scored`. `legacy-01` and `legacy-06` stay quarantined. `legacy-02` stays unresolved. The default command, without that flag, still walks the original seven goldens in `evaluations/dataset.py`. Those goldens were not edited.
 2. **Identity.** A dataset v1 run stores dataset id and version `agenteval-dataset-v1`, `dataset_v1_used` true, reference date `2026-11-04`, and 26 cases. Its `agent_clock_date` is that same reference date. An original-seven run stores id `original-seven-goldens`, version null, `dataset_v1_used` false, reference date null, and `record_id` null. Its `agent_clock_date` remains the system date. Each v1 case stores its record id.
@@ -681,8 +708,140 @@ This runner was added after the Day 10 storage commit. No live evaluation was ru
 4. **Reference date.** Dataset v1 agent runs call `use_agent_clock(2026-11-04)` around the agent loop. `get_today_date()` and `issue_refund_ticket` both read that clock, so the notebook purchased `2026-10-06` is 29 days old during the run. The original seven-golden command does not enter that block, and production calls stay on `date.today()`. The dataset file still records `agent_clock_frozen` false. The system clock is not changed.
 5. **Sequential calls.** Every metric is constructed with `async_mode=False` and locked again before the run. `AsyncConfig(run_async=False)` selects DeepEval's synchronous `execute_test_cases` and `execute_agentic_test_cases_from_loop`. `aevaluate` is not called. `LLMCallGate` directly wraps `agent.invoke` and the one `evaluate()` call. It does not wrap `format_answer`, and it does not wrap each Stage 1 or Stage 2 metric call. Those stay one at a time because the formatter runs only after `agent.invoke` returns, the synchronous iterator measures Stage 1 after that case returns, and `execute_test_cases` measures Stage 2 one metric at a time. The gate alone does not protect every model call. Client retries stay inside the one call that is already running.
 6. **Same stage-1 limitation.** A partial `--dataset-v1` run that seals a case and finds no stage-1 export is not saved, and no hash is invented. A finished seven-case stage-1 export is rejected against a 26-case run with reason `count_mismatch`, and its scores are not attached.
+7. **NVIDIA request pacing.** The NVIDIA dashboard shows a general API-key limit of 40 requests per minute. This process targets 30 requests per minute. `NemotronEvalModel` gives both OpenAI clients an httpx transport that shares one process-wide limiter. The limiter does not reserve a future send time. A caller may enter the inner transport only when no attempt is in progress and at least 2 seconds have passed since the previous attempt completed. That exclusive claim is held across the inner call. When the call returns or raises, the limiter records the monotonic completion time and releases the claim. The next HTTP attempt cannot start until 2 seconds after that completion, including when the previous caller was delayed after it became eligible. Sync and async callers share one `threading.Condition`. The lock is released while a caller waits. An async caller waits for a busy attempt on a worker thread and waits for the interval with an async sleep, so the event loop is not blocked by `time.sleep`. The SDK retry loop calls `Client.send` on every attempt, including a retry after HTTP 429, so those attempts cannot skip the limiter. A schema retry is another `chat.completions.create()` through the same client. `max_retries` is still 3 and the timeout is still 180 seconds. This is a client-side pacing safeguard, not proof of how NVIDIA enforces the quota, and it does not guarantee that a run will avoid HTTP 429. Another application using the same API key can still consume that quota outside this process.
+
+### Day 10 live-run closeout
+
+The storage work and the offline suite are complete as implementation checks. The live Dataset v1 evaluation is not. No live score is claimed.
+
+1. **Attempt.** On 2026-11-09 the command `.\.venv\Scripts\python.exe evaluations\eval_all.py --dataset-v1` was run for the 26 scoring records. It exited 1 during Stage 1 at golden 21 of 26, input `I would like a refund for the notebook`. That golden's agent handler had returned. Component measurement then failed in Plan Quality while calling `https://integrate.api.nvidia.com/v1/chat/completions`. The log shows HTTP 429, and the process raised `openai.RateLimitError`. The component-level progress bar read 2:09:55.
+2. **Stage 2.** Stage 2 was not reached. The failure is inside the Stage 1 iterator, before `Starting evaluation` and before `evaluate()`.
+3. **No rerun.** The user chose not to rerun this evaluation. The attempt had already taken over two hours.
+4. **Persistence.** `evaluation_runs/` exists and contains no run file, no index, and no temporary file. The exception left `main()` before `_commit`, so this attempt has no run id, status, completed-case record, or failure record. Goldens 22 through 26 were not started. Any answers still in memory were discarded with the process. No scores or case outcomes are invented for them.
+5. **Rolling export.** `.deepeval/.latest_run_full.json` was last written at 2026-11-09 17:42:42, before the 21:11 failure. DeepEval writes that file only after the Stage 1 iterator finishes, and this iterator did not finish. The file is the earlier same-day Stage 1 export: 1,772,255 bytes, 26 cases, metrics Task Completion, Step Efficiency, Plan Quality, and Plan Adherence, `runDuration` 10271.017919999998. SHA-256 `aba26a32cb21663ec2d9bd1b1d563cf404ba473e3574c0cdca8d51a7def380d9`. It matches `.deepeval/dataset-v1-stage1-first-attempt.json`. It is not the interrupted 21:14 run.
+6. **Preserved copy.** That export was not already in `stage1_preserved/`. It is now also at `stage1_preserved/latest_run_full-20261109T174242.json`, and the copy's SHA-256 matches the source. The Day 4 file `stage1_preserved/.latest_run_full.json` was left in place: 392,744 bytes, 2026-11-04 23:52:31, SHA-256 `df0579a6fe4a7b9451646f70cd69feba13be9e890dab4393966e2c0536606568`.
+7. **Limitation and next step.** The 30-request-per-minute client limiter did not keep this run from receiving HTTP 429, and an interrupted Stage 1 still saves nothing. Leave this attempt closed. Before any later live run, confirm the NVIDIA key has room for another multi-hour sequential job. Do not treat the 17:42 export, or this closeout, as a finished 26-case evaluation.
+
+### Day 11 summary
+
+Observatory is a read-only dashboard for saved evaluation runs. It does not make the evaluation engine more reliable, and it does not claim that all seven metrics have run on all 26 scoring cases.
+
+#### A. Day 11 objective
+
+Build AgentEval Observatory as a professional, read-only dashboard for inspecting persisted AI-agent evaluation runs. The instrument reads validated records from `evaluation_runs/`. It does not start an evaluation, invent scores, or treat an interrupted export as a saved run.
+
+#### B. Technology stack
+
+- React 19 and Vite 8, written in JavaScript.
+- Tailwind CSS 4, with the Observatory palette: paper `#F5F2EA`, ink `#202A35`, cobalt `#3157C8`, vermilion `#E66A45`, sage `#72917E`, and line `#DCD8CE`.
+- shadcn/ui primitives for the button: Radix Slot, `class-variance-authority`, `clsx`, and `tailwind-merge`.
+- Recharts for score and mean charts, loaded only on pages that draw a chart.
+- React Router for the dashboard routes.
+- FastAPI and Pydantic for the read-only API.
+- The existing JSON run store in `evaluations/run_store.py`. No database was added.
+
+#### C. Implemented dashboard routes and functionality
+
+- **Overview** (`/`). Health of the API, counts of completed, partial, and failed runs, the latest run's identity, and that run's stored stage aggregates. An empty store says that no saved runs exist and that an interrupted evaluation is not listed. Counts are not invented.
+- **Runs** (`/runs`). One row per validated run: created time, status, dataset, agent, judge, duration, and run id. A null duration stays null.
+- **Run Summary** (`/runs/:runId`). Provenance, the stored failure object, dataset and prompt digest, model names, configuration, timing, stage-1 attachment, case-status counts, and the stored stage aggregates. The page states that the run file does not contain an API key.
+- **Metrics** (`/runs/:runId/metrics`). All seven metric slots, kept in two stages. Stored thresholds, passes, fails, errors, not-scored counts, and derived means are shown only when the store recorded them. A chart appears only when at least two numeric scores exist. A score of zero is plotted as zero. A null score is not plotted.
+- **Case Explorer** (`/runs/:runId/cases` and `/cases/:ordinal`). Input, expected output, stored answer, expected tools, tool evidence, case error, and both metric lists for one case. An ordinal that is not in the run is stated.
+- **Trace Lab** (`/runs/:runId/traces` and `/traces/:ordinal`). The same stored tool evidence as Case Explorer, plus an attached stage-1 trace. Token counts stay null when null. Truncation shows the stored prefix and `content_sha256`. Unrecorded reasoning is not shown.
+- **Failure Analysis** (`/runs/:runId/failures`). Notes for agent failures, judge failures, tool errors, business rejections, missing or unmatched evidence, metric errors, unsuccessful scores, stage-1 attachment, and cases that were not run. Each note names the stored field it comes from.
+
+A missing run shows `run not found` on every run route. Navigation keeps the selected run id.
+
+#### D. Backend and data integrity
+
+The API uses the existing validator and store. `GET /api/health`, `GET /api/runs`, `GET /api/runs/{run_id}`, and `GET /api/runs/{run_id}/cases/{ordinal}` are the only routes. Responses follow `agenteval-run-v1`. A request cannot choose another directory. The API does not initialize Groq, NVIDIA, OpenAI, LangChain, or DeepEval. It does not read `.deepeval/` or `stage1_preserved/`. `evaluations/run_store.py`, `evaluations/eval_persistence.py`, and `evaluations/eval_all.py` were not modified for the dashboard. No database, queue, or deployment service was added.
+
+#### E. Metric and run-state semantics
+
+Stage 1 is Task Completion, Step Efficiency, Plan Quality, and Plan Adherence. Stage 2 is Argument Correctness, Tool Correctness, and Answer Correctness. The stored answer metric keeps the name `Answer Correctness [GEval]`. The stages are not averaged together.
+
+The Metrics page always renders these seven slots.
+
+- A stored numeric score, including `0`, is a completed metric. Success true, success false, and a score with null success stay distinct. The stored threshold, passes, fails, errors, not-scored count, and derived mean are shown only when the aggregate row contains them.
+- A verdict whose score is null, and whose error is empty, is labeled `Completed, not scored`. The score cell stays null. It is not plotted as zero, and a derived mean is not invented.
+- A completed case that has no verdict for a metric which other cases do have is labeled `Not scored`. That matches the store's `not_scored` count. The missing case is omitted from the stored `scores` list, and the table says so.
+- A verdict with a non-empty error string is `Evaluation error`. It is not also counted as an unsuccessful score. A null score on that verdict stays null.
+- A metric with no verdict on any case, and no aggregate row, is `Not run`. A case that is `not_run` or `agent_failed` is `Not run` for a metric that has no verdict. A sealed case that stopped before a verdict, `agent_completed` or `judge_failed`, is `Unavailable` for that metric.
+- A whole missing stage says `Not run` and says that a missing stage is not a successful evaluation.
+- Run status stays `completed`, `partial`, or `failed`. Case status stays `not_run`, `agent_failed`, `agent_completed`, `judge_failed`, or `completed`.
+
+#### F. Verification and testing
+
+These checks were run. No live evaluation was run.
+
+- Four temporary `agenteval-run-v1` fixtures were saved with `save_run` outside `evaluation_runs/`: a completed run, a partial sealed prefix, a failed run, and a partial judge failure with an attached stage-1 trace. `backend/tests/test_dashboard_scenarios.py`: 1 passed. The same API JSON was checked by `frontend/src/domain/check-validated.mjs` for cross-page agreement, shared tool evidence, and the seven-slot labels.
+- Frontend domain tests, `npm test`: 10 passed. They cover an empty register, stage separation, a real zero, a null score, a metric error, partial and failed classification, traces, API errors, and the seven-slot Not run / Not scored / Unavailable labels.
+- API tests, `backend/tests/test_api.py`: 11 passed.
+- Dashboard contract test, `backend/tests/test_dashboard_contract.py`: 1 passed.
+- Run-store tests, `evaluations/test_run_store.py`: 14 passed.
+- Persistence tests, `evaluations/test_eval_persistence.py`: 20 passed.
+- Frontend lint, `npm run lint`: clean.
+- Production build, `npm run build`: succeeded.
+- Browser checks used the live empty store for `/`, `/runs`, and a missing run on the summary, metrics, case, trace, and failure routes. Populated pages were checked by intercepting fetches in the browser, at 1280 px and 390 px. At 390 px the page did not scroll sideways. The history table scrolled inside a keyboard-reachable region.
+- The scenario test compared `evaluation_runs/index.json` before and after and found it unchanged. A second GET of each temporary run left the saved file bytes unchanged.
+
+#### G. Bundle optimization
+
+Recharts had been imported by the overview, so the first production JavaScript file was 718.38 kB. Route pages and the chart module are now loaded when they are used. The integration build reduced the first JavaScript file to 311.37 kB and left Recharts in `ScoreChart` at 375.76 kB. The empty overview does not request that chart file. The closeout rebuild, after the seven-slot labels, measured the first file at 311.90 kB (gzip 97.42 kB) and the chart chunk still at 375.76 kB (gzip 108.03 kB).
+
+#### H. Limitations and outstanding work
+
+1. The production `evaluation_runs/` store is empty.
+2. Populated dashboard views were verified with temporary fixtures and browser fetch interception, not a real persisted evaluation run.
+3. A real complete 26-case evaluation has not yet been demonstrated.
+4. Day 11 improves result visibility, not evaluation-engine reliability.
+5. NVIDIA 429 handling, reliable Stage 1 and Stage 2 orchestration, partial-result persistence, and safe retry or resume remain outstanding engineering work.
+6. Day 11 does not claim that all seven metrics have successfully run on all 26 cases.
+
+#### I. Day 11 acceptance status
+
+The seven-metric status requirement is met for the Metrics page. All seven slots render. A missing stage or a case that was not run is labeled `Not run`. A sealed case without a verdict is `Unavailable`. A stored score, including zero, stays a completed metric. A null score on a stored verdict is `Completed, not scored`. A completed case missing a verdict that other cases have is `Not scored`. An error string is `Evaluation error`. No score, mean, verdict, or threshold is invented. The regression suites listed above passed after that change.
 
 The Day 5 findings stay open because no metric correction has been implemented. The Day 7 checker does not settle refund policy, and a passing tool-call comparison is not a refund decision. Do not treat the Day 4 scores as proof that the metrics or the original seven goldens are valid. Do not treat the Day 9 offline tests as proof that the live model resists prompt injection.
+
+### Day 12 summary
+
+Observatory can compare two saved runs. The comparison is computed in the browser from the existing read API. It does not make the evaluation engine more reliable, and it does not claim a result from a real saved run. The production store is empty.
+
+#### A. Implementation
+
+`frontend/src/domain/comparison.js` exports `compareRuns(baseline, candidate)`. The page does not reimplement that logic.
+
+- Original-seven cases pair when the ordinal and the input are the same. A different input at the same ordinal stays unpaired.
+- Dataset v1 cases pair by `record_id`, including when the ordinals differ.
+- A different dataset id, dataset version, schema version, or an unsupported dataset id is incompatible. Those runs are not paired.
+- A case present on only one side is a coverage difference. It is not a failure and not a regression.
+- A change to input, expected output, or expected tools on a paired case is `definition_changed`. That is not a pass/fail transition. The stored scores stay on the row, and the score movement stays null.
+- A threshold change is reported from a configuration difference, or from two stored finite thresholds that differ. A missing verdict, a null stored threshold, or `not_run` does not by itself count as a threshold change.
+- Stage 1 and Stage 2 stay in separate lists. They are not averaged, and no combined score is calculated.
+- A numeric score movement is shown as movement. It is not labeled an improvement or a regression unless the stored success values make a real pass/fail transition.
+- The Compare page is `/compare`. Baseline and candidate come from `GET /api/runs` and `GET /api/runs/{run_id}`. There is no comparison endpoint. `evaluations/run_store.py`, `evaluations/eval_persistence.py`, `evaluations/eval_all.py`, and `agenteval-run-v1` were not changed for this day.
+
+#### B. Validation
+
+These checks were run on the completed frontend. No live evaluation was run.
+
+- `npm test` in `frontend/`: 53 passed, 0 failed. That is 10 readings tests, 33 comparison tests, and 10 Compare view tests.
+- `npm run lint`: oxlint passed with no findings.
+- `npm run build`: the Vite production build passed. The Compare page is its own chunk.
+
+Browser verification was done during the Compare implementation, before the final read-only inspection. At `http://127.0.0.1:5173/compare`, the empty production store showed the empty-state sentence and Compare was the current nav item. A temporary `window.fetch` mock, held in the page and never written to `evaluation_runs/`, supplied three synthetic runs. Selecting two original-seven runs showed a partial comparison, separate Stage 1 and Stage 2 tables, a null score left as null, a real 1-to-0 failure as newly failing, an unmatched case as coverage, and case and trace links for the selected run ids. The selected baseline was disabled in the candidate selector. Switching the candidate to a dataset v1 run replaced that report with Incompatible and removed the paired regression tables. Switching back restored the partial report. At 390×844 and at 1280×900 the document did not scroll sideways. Wide tables scrolled inside their own regions.
+
+The final Day 12 inspection was read-only. It re-ran `npm test`, `npm run lint`, and `npm run build`, and it did not reopen the browser. Its 53 passing tests, clean lint, and successful build agree with the numbers above. Browser behavior was not reconfirmed in that inspection.
+
+#### C. Limitations and safety
+
+1. `evaluation_runs/index.json` contains an empty run list. No real saved evaluation runs were available for comparison.
+2. Comparison has not been validated against real historical production runs. Populated comparison was checked with in-memory fixtures and the earlier browser mock.
+3. No live evaluation or model API call was made during Day 12.
+4. Partial comparability does not currently use agent or judge temperature, the judge token limit, timeout, retries, the answer formatter, rubric parameters, per-metric `evaluation_model`, `agent_clock_date`, `runner.entrypoint`, or timing. A difference in one of those fields does not, by itself, make the runs partially comparable.
+5. `list_runs` can rewrite `index.json` when the index disagrees with the scanned files. That is existing store behavior. The empty index matches the empty directory, and no such rewrite occurred for this closeout. Compare does not create a run record.
+6. The Day 11 Observatory implementation and the Day 12 comparison implementation are being committed and pushed in this closeout. Unrelated model, rate-limiter, dataset, and persistence edits stay uncommitted.
 
 ---
 
@@ -723,7 +882,7 @@ These are identified issues, not completed tasks. Days 2 and 3 confirmed the eva
 
 ## 17. Final Acceptance Criteria
 
-From Section 17 of the project details. Days 2 and 3 document the metrics and the trace. Day 4 records one inspected baseline. Day 5 records why that baseline is not yet a validity ranking. Day 6 records a versioned dataset that the live runners do not yet use. Day 7 records a deterministic tool checker that `eval_all.py` does not call, and that does not score tool-output use or refund business outcomes. These boxes stay open because the owner has not yet recorded an independent explanation of the whole system, and the open policy questions are not settled.
+From Section 17 of the project details. Days 2 and 3 document the metrics and the trace. Day 4 records one inspected baseline. Day 5 records why that baseline is not yet a validity ranking. Day 6 records a versioned dataset that the live runners do not yet use. Day 7 records a deterministic tool checker that `eval_all.py` does not call, and that does not score tool-output use or refund business outcomes. The unchecked boxes stay open because the owner has not yet recorded an independent explanation of the whole system, and the open policy questions are not settled.
 
 ### Understanding
 
@@ -747,9 +906,11 @@ From Section 17 of the project details. Days 2 and 3 document the metrics and th
 - [ ] Individual evaluation cases are inspectable.
 - [ ] Traces are inspectable.
 - [ ] Failures can be diagnosed.
-- [ ] Evaluation runs can be compared.
-- [ ] Regressions can be identified.
+- [x] Evaluation runs can be compared.
+- [x] Regressions can be identified.
 - [ ] Results are stored with enough metadata to reproduce a run meaningfully.
+
+Comparison and regression detection are checked because `compareRuns` and the Compare page pair saved runs and classify a genuine pass/fail transition as newly failing or newly passing. The production store is empty, so this is not a comparison of a real historical run. The Day 12 summary lists the execution fields that do not affect partial comparability.
 
 ### Engineering quality
 
