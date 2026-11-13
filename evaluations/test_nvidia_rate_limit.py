@@ -40,6 +40,7 @@ from nvidia_rate_limit import (  # noqa: E402
     PacedSyncTransport,
 )
 from model import NemotronEvalModel  # noqa: E402
+from schema_response import SchemaResponseError  # noqa: E402
 from openai import (  # noqa: E402
     AuthenticationError,
     BadRequestError,
@@ -460,10 +461,62 @@ class NvidiaRateLimitTests(unittest.TestCase):
 
     def test_schema_failure_still_propagates(self):
         model, transport = self._model([(200, "not-json"), (200, "still-not-json")])
-        with self.assertRaises(ValueError):
+        with self.assertRaises(SchemaResponseError) as caught:
+            model.generate("prompt", schema=_Answer)
+        self.assertIsInstance(caught.exception, ValueError)
+        self.assertIsNone(getattr(caught.exception, "score", None))
+        self.assertIn("after 2 attempts", str(caught.exception))
+        self.assertEqual(transport.attempts, 2)
+        self.assertEqual(transport.entries, [0.0, 2.0])
+        self.assertEqual(model.client.max_retries, 3)
+
+    def test_empty_and_whitespace_schema_responses_are_rejected(self):
+        for content in ("", "   \n\t"):
+            with self.subTest(content=content):
+                model, transport = self._model([(200, content), (200, content)])
+                with self.assertRaises(SchemaResponseError):
+                    model.generate("prompt", schema=_Answer)
+                self.assertEqual(transport.attempts, 2)
+
+    def test_markdown_fence_is_accepted_only_when_it_is_the_whole_response(self):
+        fenced = '```json\n{"value": "ok"}\n```'
+        model, transport = self._model([(200, fenced)])
+        self.assertEqual(model.generate("prompt", schema=_Answer).value, "ok")
+        self.assertEqual(transport.attempts, 1)
+
+    def test_prose_around_json_is_not_extracted(self):
+        prose = 'The answer is {"value": "ok"} and nothing else.'
+        model, transport = self._model([(200, prose), (200, prose)])
+        with self.assertRaises(SchemaResponseError):
             model.generate("prompt", schema=_Answer)
         self.assertEqual(transport.attempts, 2)
         self.assertEqual(transport.entries, [0.0, 2.0])
+
+    def test_schema_validation_error_retries_once_and_does_not_score(self):
+        model, transport = self._model(
+            [(200, "{}"), (200, '{"value": "kept"}')]
+        )
+        parsed = model.generate("prompt", schema=_Answer)
+        self.assertEqual(parsed.value, "kept")
+        self.assertEqual(transport.attempts, 2)
+        self.assertFalse(hasattr(parsed, "score"))
+
+    def test_wrong_field_type_is_not_accepted(self):
+        model, transport = self._model(
+            [(200, '{"value": 1}'), (200, '{"value": 2}')]
+        )
+        with self.assertRaises(SchemaResponseError):
+            model.generate("prompt", schema=_Answer)
+        self.assertEqual(transport.attempts, 2)
+
+    def test_http_retries_do_not_multiply_the_schema_attempt_budget(self):
+        model, transport = self._model(
+            [(429, ""), (200, "not-json"), (200, '{"value": "ok"}')]
+        )
+        self.assertEqual(model.client.max_retries, 3)
+        self.assertEqual(model.generate("prompt", schema=_Answer).value, "ok")
+        self.assertEqual(transport.attempts, 3)
+        self.assertEqual(transport.entries, [0.0, 2.0, 4.0])
 
     def test_transport_errors_release_the_claim_and_propagate(self):
         failing = NemotronEvalModel(

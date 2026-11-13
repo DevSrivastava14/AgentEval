@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import inspect
+import json
 from datetime import datetime
 from pathlib import Path
 
@@ -18,6 +19,7 @@ if __package__:
         DATASET_PLANS,
         SCHEMA_VERSION,
         SEALED_STATUSES,
+        STAGE1_METRIC_NAMES,
         V1_DATASET_ID,
         associate_stage1,
         compute_aggregates,
@@ -34,6 +36,7 @@ else:
         DATASET_PLANS,
         SCHEMA_VERSION,
         SEALED_STATUSES,
+        STAGE1_METRIC_NAMES,
         V1_DATASET_ID,
         associate_stage1,
         compute_aggregates,
@@ -107,6 +110,17 @@ def close_suspended_iterator(iterator) -> None:
     if inspect.getgeneratorstate(iterator) == inspect.GEN_CLOSED:
         return
     iterator.close()
+
+
+def stored_trace_from_api(trace: dict) -> dict | None:
+    """Minimize one DeepEval trace API object into the stored trace shape."""
+    try:
+        from .run_store import _minimize_trace
+    except ImportError:
+        from run_store import _minimize_trace
+    if not isinstance(trace, dict):
+        return None
+    return _minimize_trace(trace)
 
 
 def consume_until_break(iterator, on_item) -> bool:
@@ -244,6 +258,7 @@ class EvaluationRun:
         self.stage1 = None
         self._stage1_missing = False
         self._trace_failed = False
+        self._pending_traces = {}
 
     def has_sealed_case(self) -> bool:
         return any(case["case_status"] in SEALED_STATUSES for case in self.cases)
@@ -277,6 +292,14 @@ class EvaluationRun:
         case["stage1_metrics"] = []
         case["stage2_metrics"] = []
         case["stage1_trace"] = None
+
+    def remember_trace(self, ordinal: int, trace: dict | None) -> None:
+        """Keep the trace captured for one case. This does not judge it."""
+        if not isinstance(ordinal, int) or isinstance(ordinal, bool):
+            raise InvalidRunRecord("trace ordinal must be an integer")
+        if ordinal < 0 or ordinal >= len(self.cases):
+            raise InvalidRunRecord("trace ordinal is outside the case list")
+        self._pending_traces[ordinal] = trace
 
     def fail_agent(self, ordinal: int, exc: BaseException) -> None:
         """Record the raising case and leave every later case not_run."""
@@ -377,6 +400,78 @@ class EvaluationRun:
             else:
                 case["stage1_metrics"] = item["stage1_metrics"]
                 case["stage1_trace"] = item["stage1_trace"]
+
+    def attach_collected_traces(self) -> None:
+        """Copy the four trace-metric verdicts already stored on stage 2.
+
+        Those verdicts come from the one DeepEval call. This does not measure
+        them again. Stage 1 stays unattached unless every sealed case has its
+        trace and those four verdicts.
+        """
+        if not self.needs_stage1_export():
+            self.stage1 = _not_applicable()
+            self._stage1_missing = False
+            self._clear_stage1_payloads()
+            return
+        sealed = [
+            case for case in self.cases if case["case_status"] in SEALED_STATUSES
+        ]
+        payload = []
+        complete = True
+        for case in sealed:
+            trace = self._pending_traces.get(case["ordinal"])
+            metrics = case.get("stage2_metrics") or []
+            names = [metric["name"] for metric in metrics]
+            if trace is None or names[: len(STAGE1_METRIC_NAMES)] != list(
+                STAGE1_METRIC_NAMES
+            ):
+                complete = False
+                break
+            payload.append(
+                {
+                    "ordinal": case["ordinal"],
+                    "stage1_metrics": [
+                        metric_verdict(metric)
+                        for metric in metrics[: len(STAGE1_METRIC_NAMES)]
+                    ],
+                    "stage1_trace": trace,
+                }
+            )
+        encoded = json.dumps(payload, sort_keys=True, default=str).encode("utf-8")
+        digest = hashlib.sha256(encoded).hexdigest()
+        self._stage1_missing = False
+        if not complete:
+            self.stage1 = {
+                "status": "rejected",
+                "source_sha256": digest,
+                "attached_ordinals": [],
+                "reason": "trace_metrics_incomplete",
+                "tool_alignment": None,
+            }
+            self._clear_stage1_payloads()
+            return
+        alignment = "matched"
+        for case, item in zip(sealed, payload):
+            span_names = [
+                span.get("name")
+                for span in item["stage1_trace"].get("tool_spans") or []
+            ]
+            evidence_names = [
+                item_evidence.get("name") if isinstance(item_evidence, dict) else None
+                for item_evidence in (case.get("tool_evidence") or [])
+            ]
+            if span_names != evidence_names:
+                alignment = "differ"
+        self.stage1 = {
+            "status": "attached",
+            "source_sha256": digest,
+            "attached_ordinals": [case["ordinal"] for case in sealed],
+            "reason": None,
+            "tool_alignment": alignment,
+        }
+        for case, item in zip(sealed, payload):
+            case["stage1_metrics"] = item["stage1_metrics"]
+            case["stage1_trace"] = item["stage1_trace"]
 
     def apply_stage2(self, results: list[dict]) -> None:
         """Copy a returned judge result onto sealed cases, in case order."""

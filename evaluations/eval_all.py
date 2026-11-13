@@ -9,7 +9,7 @@ from uuid import uuid4
 from dotenv import load_dotenv
 
 from deepeval import evaluate
-from deepeval.dataset import EvaluationDataset, Golden
+from deepeval.dataset import Golden
 from deepeval.evaluate import AsyncConfig, CacheConfig, DisplayConfig
 from deepeval.integrations.langchain import CallbackHandler
 from deepeval.metrics import (
@@ -27,8 +27,6 @@ from deepeval.test_case import (
     ToolCall,
     ToolCallParams,
 )
-from deepeval.test_run.test_run import LATEST_FULL_TEST_RUN_FILE_PATH
-
 if __package__:
     from .dataset import dataset
     from .eval_persistence import (
@@ -40,8 +38,8 @@ if __package__:
         new_run_id,
         plan_cases,
         prompt_digest,
-        read_export,
         saved_message,
+        stored_trace_from_api,
         unsaved_message,
     )
     from .observed_metric import _ObservedMetric, _stage2_progress
@@ -49,6 +47,7 @@ if __package__:
     from .profiles import ensure_profile_dataset, select_profile, ProfileError
     from .execution_order import (
         LLMCallGate,
+        apply_synchronous_case_timeout,
         drive_case,
         drive_stage2,
         lock_metrics_synchronous,
@@ -67,8 +66,8 @@ else:
         new_run_id,
         plan_cases,
         prompt_digest,
-        read_export,
         saved_message,
+        stored_trace_from_api,
         unsaved_message,
     )
     from observed_metric import _ObservedMetric, _stage2_progress
@@ -76,6 +75,7 @@ else:
     from profiles import ensure_profile_dataset, select_profile, ProfileError
     from execution_order import (
         LLMCallGate,
+        apply_synchronous_case_timeout,
         drive_case,
         drive_stage2,
         lock_metrics_synchronous,
@@ -272,15 +272,19 @@ def _stage2_results(evaluation):
     return results
 
 
-def _capture_stage1(recorder, export_finalized):
-    if recorder.needs_stage1_export():
-        recorder.capture_stage1(
-            read_export(LATEST_FULL_TEST_RUN_FILE_PATH),
-            aware_timestamp(),
-            export_finalized=export_finalized,
-        )
-        return
-    recorder.capture_stage1(None, None)
+def _captured_trace(handler):
+    """Read the trace the LangChain callback recorded for this agent call."""
+    from deepeval.tracing import trace_manager
+    from deepeval.tracing.context import current_trace_context
+
+    trace = getattr(handler, "_trace", None) or current_trace_context.get()
+    root_spans = getattr(trace, "root_spans", None)
+    if trace is None or not root_spans:
+        return None, None
+    nested = trace_manager.create_nested_spans_dict(root_spans[0])
+    api = trace_manager.create_trace_api(trace)
+    stored = stored_trace_from_api(api.model_dump(by_alias=True))
+    return nested, stored
 
 
 def _commit(recorder, timing, pending):
@@ -385,31 +389,18 @@ def main():
         record_ids = None
         dataset_plan = DATASET_PLANS[DATASET_ID]
 
+    goldens = source_goldens
     if args.remaining_only:
-        # Skip trace evaluation and run only the remaining three metrics.
-        goldens = source_goldens
         metrics_to_run = single_turn_metrics
-
         print(
             "Running only Argument Correctness, "
             "Tool Correctness, and Answer Correctness."
         )
     else:
-        # Preserve the original trace-evaluation workflow.
-        iterator_source = (
-            EvaluationDataset(goldens=source_goldens)
-            if args.dataset_v1
-            else dataset
-        )
-        goldens = iterator_source.evals_iterator(
-            metrics=trace_metrics,
-            cache_config=cache_config,
-            display_config=display_config,
-            async_config=async_config,
-        )
         metrics_to_run = trace_metrics + single_turn_metrics
-
-        print("Running all seven evaluation metrics.")
+        print(
+            "Running all seven evaluation metrics once."
+        )
 
     from models import model as agent_model
     from prompts import agent_system_prompt
@@ -459,6 +450,7 @@ def main():
         thread_id = str(uuid4())
 
         try:
+            handler = CallbackHandler()
             response, structured_response = drive_case(
                 llm_calls,
                 lambda: agent.invoke(
@@ -471,11 +463,12 @@ def main():
                         "configurable": {
                             "thread_id": thread_id
                         },
-                        "callbacks": [CallbackHandler()],
+                        "callbacks": [handler],
                     },
                 ),
                 lambda agent_response: customer_answer(agent_response["messages"]),
             )
+            nested_trace, stored_trace = _captured_trace(handler)
 
             # Capture tool calls for the tool-related metrics.
             stored_tools = []
@@ -496,15 +489,16 @@ def main():
                         )
                     )
 
-            test_cases.append(
-                LLMTestCase(
-                    input=golden.input,
-                    actual_output=structured_response.answer,
-                    expected_output=golden.expected_output,
-                    tools_called=tools_called,
-                    expected_tools=golden.expected_tools,
-                )
+            test_case = LLMTestCase(
+                input=golden.input,
+                actual_output=structured_response.answer,
+                expected_output=golden.expected_output,
+                tools_called=tools_called,
+                expected_tools=golden.expected_tools,
             )
+            if isinstance(nested_trace, dict):
+                test_case._trace_dict = nested_trace
+            test_cases.append(test_case)
             recorder.seal(
                 index - 1,
                 thread_id=thread_id,
@@ -513,6 +507,7 @@ def main():
                 messages=response["messages"],
                 tools_called=stored_tools,
             )
+            recorder.remember_trace(index - 1, stored_trace)
         except Exception as exc:
             recorder.fail_agent(index - 1, exc)
             agent_error = exc
@@ -522,7 +517,7 @@ def main():
         time.sleep(1)
         return True
 
-    # True only after evals_iterator passes its yield loop and writes the export.
+    # True only after every selected golden has been handled.
     def _consume_agent():
         return consume_until_break(goldens, _handle_golden)
 
@@ -539,8 +534,8 @@ def main():
 
     agent_seconds = round(time.perf_counter() - agent_started, 6)
 
-    # An agent failure returns from the handler. A trace-metric failure raises
-    # from the iterator after the answer was sealed.
+    # An agent failure returns from the handler and stops the remaining cases.
+    # Cases that already returned are still judged by the one evaluation below.
     if iterator_error is not None and not recorder.has_sealed_case():
         raise iterator_error
     if iterator_error is not None:
@@ -550,18 +545,16 @@ def main():
         print("No test cases found. Nothing to evaluate.")
         return
 
-    # Read the stage-1 file before evaluate() overwrites it.
-    # An interrupted iterator has not written this run's export.
-    _capture_stage1(recorder, iterator_finalized)
-
     judge_error = None
     judge_seconds = None
-    if agent_error is None and iterator_error is None:
+    if test_cases and iterator_error is None:
         print(
             f"\nStarting evaluation: {len(metrics_to_run)} metrics, "
             f"{len(test_cases)} test cases."
         )
         judge_started = time.perf_counter()
+        prior_failure = recorder.failure
+        apply_synchronous_case_timeout(len(metrics_to_run))
         observed = [_ObservedMetric(metric) for metric in metrics_to_run]
         try:
             evaluation = drive_stage2(
@@ -582,7 +575,11 @@ def main():
             else:
                 recorder.fail_judge(exc)
             judge_error = exc
+            if prior_failure is not None:
+                recorder.failure = prior_failure
         judge_seconds = round(time.perf_counter() - judge_started, 6)
+
+    recorder.attach_collected_traces()
 
     if agent_error is None and iterator_error is None and judge_error is None:
         print(

@@ -66,7 +66,7 @@
  * leave classification null and report each metric on stage1 and stage2.
  */
 
-import { STAGE1_METRICS, STAGE2_METRICS, caseMetric } from "./readings.js"
+import { STAGE1_METRICS, STAGE2_METRICS, caseMetricForStage } from "./readings.js"
 
 export const ORIGINAL_SEVEN_DATASET_ID = "original-seven-goldens"
 
@@ -371,10 +371,10 @@ function emptyTransitions() {
 function classifyPair(baselineCase, candidateCase, name, field, options) {
   const baselineReading = options.ignoreBaseline
     ? { state: "not_scored", metric: null }
-    : caseMetric(baselineCase, name, field)
+    : caseMetricForStage(baselineCase, name, field)
   const candidateReading = options.ignoreCandidate
     ? { state: "not_scored", metric: null }
-    : caseMetric(candidateCase, name, field)
+    : caseMetricForStage(candidateCase, name, field)
   const baseline = evidenceOf(baselineReading)
   const candidate = evidenceOf(candidateReading)
   const changedFields = Array.isArray(options.changedFields) ? options.changedFields : []
@@ -416,15 +416,12 @@ function classifyPair(baselineCase, candidateCase, name, field, options) {
 }
 
 function sideHasMetric(run, field, name) {
-  return casesOf(run).some((item) => {
-    const list = item?.[field]
-    return Array.isArray(list) && list.some((metric) => metric && metric.name === name)
-  })
+  return casesOf(run).some((item) => caseMetricForStage(item, name, field).metric)
 }
 
 function storedThreshold(caseRecord, name, field) {
   if (caseRecord?.case_status === "not_run") return null
-  const reading = caseMetric(caseRecord, name, field)
+  const reading = caseMetricForStage(caseRecord, name, field)
   if (!reading.metric || reading.state === "not_scored") return null
   return finiteOrNull(reading.metric.threshold)
 }

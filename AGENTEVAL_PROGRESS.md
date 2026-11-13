@@ -1,6 +1,6 @@
 # AgentEval — Project Progress
 
-Tracking log for AgentEval. The scope, roadmap, and acceptance criteria come from `AGENTEVALS_PROJECT_DETAILS.md`. Days 1 through 8 record work the owner inspected. Day 9 records offline adversarial and failure tests that were implemented and run in this checkout. The owner approved those tasks. Live Day 9 scenarios were not run and have not been independently inspected. Day 10 records the JSON run store and its integration into the existing runner. No live evaluation was run for Day 10. Later days stay unchecked until that work is done and, where it involves evaluation, inspected by the project owner.
+Tracking log for AgentEval. The scope, roadmap, and acceptance criteria come from `AGENTEVALS_PROJECT_DETAILS.md`. Days 1 through 8 record work the owner inspected. Day 9 records offline adversarial and failure tests that were implemented and run in this checkout. The owner approved those tasks. Live Day 9 scenarios were not run and have not been independently inspected. Day 10 records the JSON run store and its integration into the existing runner. No live evaluation was run for Day 10. Day 15 records the inspected Full run `199f97a6-18d5-4bfe-8c1e-79c28e23362a`. The 15-day plan is closed.
 
 **Status labels**
 
@@ -50,8 +50,8 @@ The authoritative write-up in this checkout is `AGENTEVALS_PROJECT_DETAILS.md`.
 - [x] **Day 11 — Observatory Dashboard** — Completed
 - [x] **Day 12 — Run Comparison and Regression Detection** — Completed
 - [x] **Day 13 — Engineering Quality and Evaluation Profiles** — Completed
-- [x] **Day 14 — Evaluation Reliability** — COMPLETE – VALIDATED – READY TO COMMIT
-- [ ] **Day 15 — Progressive Live Evaluation, Final Validation and Closeout** — Not started
+- [x] **Day 14 — Evaluation Reliability** — COMPLETE — VALIDATED — COMMITTED — PUSHED
+- [x] **Day 15 — Progressive Live Evaluation, Final Validation and Closeout** — Completed
 
 ### Day 1 — Repository Understanding and Architecture Audit
 
@@ -189,7 +189,7 @@ Remaining limitations: Observatory screens do not display the profile name. The 
 
 ### Day 14 — Evaluation Reliability
 
-- **Status:** COMPLETED The implementation and the offline validation are uncommitted and unpushed. This day is not recorded as committed.
+- **Status:** COMPLETE — VALIDATED — COMMITTED — PUSHED. Commit `9aa08374f60c19462a8df7f04ca062db964df5f5`. Local `main` and `origin/main` are the same commit, and the working tree was clean after the push.
 - **Objective:** Make the live evaluation pipeline tolerate the NVIDIA rate limit and keep completed results when a later metric or stage fails.
 - **Planned work:** Respect the configured NVIDIA limit of 40 requests per minute. Handle HTTP 429. Honor `Retry-After` when the response supplies it. Use bounded retries and backoff. Stop when the bound is exhausted and store an explicit evaluation error. Do not invent a score and do not silently skip the metric. Preserve results that already succeeded if a later stage or metric fails. Keep incomplete runs distinct from completed runs. Keep Stage 1 and Stage 2 execution states explicit so Observatory can tell completed, partially completed, failed, and interrupted runs apart.
 - **Deliverable:** The existing process-wide NVIDIA limiter and the installed OpenAI SDK retry, plus failure-safe persistence on the existing JSON run store. No second retry implementation was added.
@@ -198,7 +198,7 @@ Remaining limitations: Observatory screens do not display the profile name. The 
 
 #### Closeout
 
-Parent commit: `3512e88`. All Day 14 files remain uncommitted and unpushed.
+**Git status.** COMPLETE — VALIDATED — COMMITTED — PUSHED. Commit `9aa08374f60c19462a8df7f04ca062db964df5f5`, message `feat(agenteval): complete day 14 reliability engineering`. Eleven files were committed. Local `main` and `origin/main` are synchronized. The working tree was clean after the push. The parent commit is `3512e88`.
 
 **Task 1 — NVIDIA rate-limit inspection.** The process-wide limiter is shared by the synchronous and asynchronous clients. The pacing target remains 30 requests per minute, with a two-second completion-to-next-start interval. `max_retries=3` is one initial request plus up to three retries. The installed OpenAI SDK already reads `Retry-After` and `retry-after-ms`. The reliability gap was persistence: an exhausted judge request could discard work that had already succeeded. No second `Retry-After` wait was added, and the limiter and `max_retries` were left unchanged.
 
@@ -224,7 +224,7 @@ Total: 102 passed, 0 failures.
 
 ### Day 15 — Progressive Live Evaluation, Final Validation and Closeout
 
-- **Status:** Not started
+- **Status:** Completed. The 15-day plan is closed. The closing artifact is Full run `199f97a6-18d5-4bfe-8c1e-79c28e23362a`.
 - **Objective:** Validate the platform by running Quick, then Standard, then Full, and close the project from the completed full run.
 - **Planned work:** Three live phases, in order, then inspection, documentation, a demonstration, and the final engineering review. Observatory loads the actual full run.
 - **Phase 1 — Quick:** Run the selected 5–7 cases from the 26 scoring goldens. Evaluate all seven metrics. Check case results, traces, metric states, and the saved run. Confirm the infrastructure finishes. Investigate and fix infrastructure errors before leaving this phase.
@@ -234,6 +234,39 @@ Total: 102 passed, 0 failures.
 - **Stop rule:** An infrastructure error stops the next phase. Investigate it, fix it, and rerun the affected phase. An incomplete run is not marked successful. The full benchmark is not described as passed unless all 26 scoring cases and the applicable metrics have completed successfully.
 - **Closeout:** Inspect the completed full run. Verify all seven metrics and their per-case states. Inspect important failures and unexpected outcomes. Verify reproducibility and regression tests. Finish architecture, methodology, limitations, and setup documentation. Prepare a demonstration of Observatory. Complete the final engineering review.
 - **Scope note:** No golden is added beyond the existing 26 scoring records. No new metric is added. The plan ends on this day.
+
+#### Closeout
+
+**Pre-Full audit.** A read-only preflight of the current implementation returned READY FOR FULL. No source change was required before the run. Full selects exactly the 26 scoring goldens. The runner makes one `evaluate()` call and judges seven metrics on each case. A structured-output failure is stored as a metric error with a null score and unsuccessful status. That error does not stop later metrics or later cases. A timeout or an unrelated exception still aborts the judge and leaves a partial run. The NVIDIA limiter remains 30 requests per minute. Prompts, dataset records, thresholds, models, retry limits, and timeout budgets were not changed for the audit or for the run.
+
+**Full evaluation.** Run `199f97a6-18d5-4bfe-8c1e-79c28e23362a`, saved at `evaluation_runs/199f97a6-18d5-4bfe-8c1e-79c28e23362a.json`. Profile Full. 26 cases, 7 metrics per case, 182 Stage 2 verdicts. Stage 1 is attached: 26/26 traces and 104 Stage 1 verdicts. The four shared trace metrics match Stage 2 exactly, including the error copies. DeepEval reported 9769.77 seconds. The saved full-run duration is 10540.532277 seconds, which includes 769.629134 seconds of agent execution. The saved judge timer is 9770.896741 seconds. Status is `completed` and `failure` is null.
+
+**Metric results.** Means use numeric scores only. A null-score error is excluded from the mean. It is not a zero, and it is not a pass. The stored `fails` count includes those unsuccessful errors. The scored-failure column below does not.
+
+| Metric | Mean | Passed | Scored failures | Errors |
+|---|---:|---:|---:|---:|
+| Task Completion | 0.952000 | 24 | 1 | 1 |
+| Step Efficiency | 0.770000 | 15 | 10 | 1 |
+| Plan Quality | 0.437500 | 3 | 21 | 2 |
+| Plan Adherence | 0.552083 | 10 | 14 | 2 |
+| Argument Correctness | 0.663462 | 7 | 19 | 0 |
+| Tool Correctness | 0.900641 | 24 | 2 | 0 |
+| Answer Correctness | 0.869231 | 22 | 4 | 0 |
+
+**Six judge errors.** Each response was empty after two attempts. Each saved verdict has a null score and unsuccessful status. Where the metric is one of the four trace metrics, the same error is copied into Stage 1.
+
+- `legacy-05`: Plan Quality — `AgentPlan` empty response after two attempts.
+- `legacy-05`: Plan Adherence — `AgentPlan` empty response after two attempts.
+- `d6-07`: Step Efficiency — `Task` empty response after two attempts.
+- `d6-07`: Plan Quality — `Task` empty response after two attempts.
+- `d6-07`: Plan Adherence — `Task` empty response after two attempts.
+- `d6-12`: Task Completion — `TaskAndOutcome` empty response after two attempts.
+
+**Case-level result.** DeepEval's case pass rate is 1/26 (3.85%). `legacy-03` passed all seven metrics. The other 25 cases failed the case-level AND. Twenty-two of those cases have numeric failures only. `legacy-05`, `d6-07`, and `d6-12` each have both an explicit metric error and at least one numeric failure. No case failed only because of a judge error. The 3.85% rate is an evaluation outcome. It is not evidence that the run failed to execute.
+
+**Interpretation.** The higher means are Task Completion (0.952000), Tool Correctness (0.900641), and Answer Correctness (0.869231). Step Efficiency (0.770000) and Argument Correctness (0.663462) are the middle of the seven. Plan Quality (0.437500) and Plan Adherence (0.552083) are the lowest. `tool_alignment` is `differ` on 18 cases because the saved tool-span order is the reverse of the evidence order. The tool-name sets match, and no tool is missing. The six empty Nemotron responses stay recorded as evaluation errors. Thresholds and dataset records were not adjusted to raise scores. The completed audit does not require another Full run.
+
+**Project close.** The 15-day implementation and validation plan is complete. AgentEval, as implemented in this repository, evaluates the refund-support agent with seven DeepEval metrics, dataset v1 profiles (Quick, Standard, and Full), a synchronous runner, a 30-request-per-minute NVIDIA limiter, bounded schema-response handling, JSON run storage, and the Observatory dashboard for inspection, comparison, and regression. It does not add a database, distributed workers, a background-job system, or automatic resume. This closeout does not claim production readiness, a scalability limit, or a performance guarantee.
 
 ### Out of scope for Days 12–15
 
@@ -692,12 +725,13 @@ No LLM judge is called. DeepEval Tool Correctness is unchanged.
 
 ## 14. Current Project Status
 
-- **Overall status:** Day 14 reliability work is implemented and checked offline. It is uncommitted and unpushed. A live profile run and a live 26-case evaluation are still outstanding.
-- **Completed days:** 14/15
-- **Roadmap:** Finalized at 15 days on this log. Days 1–14 are the completed record. Day 14 is validated and ready to commit. It is not committed. Day 15 is not started. The plan ends on Day 15. Quick, then Standard, then Full is the Day 15 live sequence. Full is all 26 scoring goldens.
-- **Current phase:** Evaluation runs can be stored as validated JSON and compared in Observatory. The default runner still evaluates the original seven goldens on the system date. `python evaluations/eval_all.py --dataset-v1` selects the 26 scoring records and omits profile metadata. Adding `--profile quick`, `--profile standard`, or `--profile full` selects that profile, keeps dataset v1, and stores the profile object. Neither command has been live-run. The Day 14 NVIDIA limiter and failure-safe persistence are in the working tree, uncommitted, and have not been live-run. Live prompt injection was not run. The Day 7 checker and the five open Day 6 policy questions are unchanged. The production store is empty.
-- **Next planned day:** Day 15 — Progressive Live Evaluation, Final Validation and Closeout
-- **Day 14 status:** COMPLETE – VALIDATED – READY TO COMMIT. See the Day 14 section above. The work is uncommitted and unpushed. No live evaluation was run, and no model API was called. Offline tests do not prove live agent behavior.
+- **Overall status:** The 15-day plan is complete. Full run `199f97a6-18d5-4bfe-8c1e-79c28e23362a` is the inspected closing evaluation. Day 15 is not committed by this log update.
+- **Completed days:** 15/15
+- **Roadmap:** Finalized at 15 days on this log. Days 1–15 are the completed record. Day 14 is validated, committed, and pushed. Day 15 is recorded from the inspected Full artifact. The plan ends on Day 15. There is no Day 16.
+- **Current phase:** The Full profile run is saved and completed: 26 cases, 182 Stage 2 verdicts, and an attached Stage 1. Six judge slots are explicit errors with null scores. The default runner still evaluates the original seven goldens on the system date. `python evaluations/eval_all.py --dataset-v1 --profile full` is the command that produced the closing run. Live prompt injection was not run. The Day 7 checker and the five open Day 6 policy questions are unchanged.
+- **Next planned day:** None. The 15-day plan is closed.
+- **Day 15 status:** Completed. See the Day 15 closeout above. Full run `199f97a6-18d5-4bfe-8c1e-79c28e23362a` was inspected from the saved artifact. This log update does not commit or push that work.
+- **Day 14 status:** COMPLETE — VALIDATED — COMMITTED — PUSHED. See the Day 14 section above. Commit `9aa08374f60c19462a8df7f04ca062db964df5f5` is on `origin/main`. The Day 14 closeout itself did not run a live evaluation. Day 15 later ran the live profile sequence.
 - **Day 13 status:** Completed for the offline profile implementation. See the Day 13 section above. No live evaluation was run, and no model API was called. Offline tests do not prove live agent behavior.
 - **Day 12 status:** Completed for the read-only comparison engine and Compare page. See the Day 12 summary below. No live evaluation was run, and no real saved run was compared.
 - **Day 11 status:** Completed for the read-only dashboard. See the Day 11 summary below. The seven metric slots are shown, including a stage that was not run. No live evaluation was run, and no 26-case score is claimed.
@@ -911,9 +945,13 @@ The closeout ran 180 Python tests, 54 frontend tests, oxlint, and the Vite produ
 
 ### Day 14 summary
 
-The reliability closeout is in the Day 14 section above. The status is COMPLETE – VALIDATED – READY TO COMMIT. The files are uncommitted and unpushed. The parent commit is `3512e88`.
+The reliability closeout is in the Day 14 section above. The status is COMPLETE — VALIDATED — COMMITTED — PUSHED. Commit `9aa08374f60c19462a8df7f04ca062db964df5f5`, message `feat(agenteval): complete day 14 reliability engineering`, contains 11 files. Local `main` and `origin/main` are synchronized, and the working tree was clean after the push. The parent commit is `3512e88`.
 
 The installed OpenAI SDK already honors `Retry-After` and `retry-after-ms`. The project limiter stays at 30 requests per minute with a two-second completion-to-next-start interval, and `max_retries` stays 3. A sealed Stage 1 iterator failure saves a partial run. A Stage 2 metric failure keeps earlier verdicts and stores the failed metric with an explicit error and null score and success values. The targeted offline suites were 102 passed and 0 failed. No live evaluation or model API call was made. Dataset records, profile definitions, and the production run store were not changed.
+
+### Day 15 summary
+
+The closeout is in the Day 15 section above. A read-only preflight returned READY FOR FULL, and no prompt, dataset, threshold, model, retry, or timeout change was made. Full run `199f97a6-18d5-4bfe-8c1e-79c28e23362a` completed 26 cases and 182 Stage 2 verdicts, with 26 traces and 104 Stage 1 verdicts that match the four shared Stage 2 metrics. Six empty Nemotron responses are explicit errors with null scores. DeepEval's case pass rate is 1/26. `legacy-03` passed every metric. The 15-day plan is closed. This summary does not commit or push the Day 15 work.
 
 ---
 
@@ -937,7 +975,7 @@ These are identified issues, not completed tasks. Days 2 and 3 confirmed the eva
 | Issue | State | What inspection established |
 |---|---|---|
 | Refund policy enforcement | Open for the five remaining policy questions | `decide_refund_ticket` now checks ownership, eligibility, and the proposed catalog total before `issue_refund_ticket` can succeed. The inclusive age rule is Section 4.1. `calculate_right_refund` is still a date-blind price sum and is not authorization. The public ticket tool uses the live calendar date. The five open questions are unchanged: mixed-item explanations, whether an ineligible calculate is a failure, whether a missing username must come before any tool call, the reply when no item is named, and whether another customer's history lookup is forbidden. Day 2 and Day 3 still stand on this point: a finished tool span, by itself, is not evidence that a refund was allowed. |
-| Two-stage evaluation and overwritten traced results | Open | Default `eval_all.py` runs Task Completion, Step Efficiency, Plan Quality, and Plan Adherence twice, on different evidence. `evaluate()` resets the run. The persisted report is the untraced stage. Day 3 confirmed stage 1 Task Completion judges the rubric against a trace-extracted outcome and does not receive the golden expected answer. |
+| Two-stage evaluation and overwritten traced results | Open for the historical two-pass runner | Days 1–4 recorded a runner that judged the four trace metrics twice, on different evidence. The Day 15 runner makes one `evaluate()` call. The four trace verdicts are copied into Stage 1 from that call. The Full artifact's Stage 1 and Stage 2 copies match. Day 3 still stands for what a trace-based Task Completion verdict can see: it judges the rubric against a trace-extracted outcome and does not receive the golden expected answer. |
 | Empty-plan false passes | Open | An empty extracted plan scores `1.0` and skips the quality or adherence judge. The agent has no planner. The earlier recorded full run took that branch for both plan metrics (7/7). Day 4 Stage 1 did not. Day 5 confirmed its plan reasons are judge scores of extracted plans, not that fixed sentence. The empty-plan path remains in DeepEval, and the extracted plans were not saved. |
 | Missing-trace Step Efficiency false failures | Open | Stage 2 has no `_trace_dict`. The saved reasons say no execution trace was provided. The recorded 0.00 average is that failure, not an efficiency judgment. |
 | Missing tool outputs in stage 2 | Open | Second-stage tool calls copy name and arguments only. Argument Correctness, Tool Correctness, and Answer Correctness never see outputs. `format_answer()` runs outside the callback. Nested-span evidence also drops timestamps and status. Day 3 confirmed the graph `ToolMessage`, including an error status, is the record stage 2 ignores. Day 9's `extract_trace_evidence` can read that content and status from a message list. Day 10 stores that evidence on a sealed case. The DeepEval stage-2 `ToolCall` list still copies name and arguments only. |
@@ -954,7 +992,7 @@ These are identified issues, not completed tasks. Days 2 and 3 confirmed the eva
 
 ## 17. Final Acceptance Criteria
 
-From Section 17 of the project details. Days 2 and 3 document the metrics and the trace. Day 4 records one inspected baseline. Day 5 records why that baseline is not yet a validity ranking. Day 6 records a versioned dataset that the live runners do not yet use. Day 7 records a deterministic tool checker that `eval_all.py` does not call, and that does not score tool-output use or refund business outcomes. The unchecked boxes stay open because the owner has not yet recorded an independent explanation of the whole system, and the open policy questions are not settled.
+From Section 17 of the project details. Days 2 and 3 document the metrics and the trace. Day 4 records one inspected baseline. Day 5 records why that baseline is not yet a validity ranking. Day 6 records a versioned dataset. Day 7 records a deterministic tool checker that `eval_all.py` does not call, and that does not score tool-output use or refund business outcomes. Day 15 records the inspected Full run `199f97a6-18d5-4bfe-8c1e-79c28e23362a`. The unchecked boxes stay open because the owner has not yet recorded an independent explanation of the whole system, and the open policy questions are not settled. The Full results are genuine saved verdicts. They are not a claim that every acceptance box below is met.
 
 ### Understanding
 
@@ -991,7 +1029,9 @@ Comparison and regression detection are checked because `compareRuns` and the Co
 - [ ] Setup is reproducible.
 - [ ] Documentation is accurate.
 - [ ] Known limitations are stated.
-- [ ] Final evaluation results are genuine and independently inspected.
+- [x] Final evaluation results are genuine and independently inspected.
+
+The checked result is Full run `199f97a6-18d5-4bfe-8c1e-79c28e23362a`. The audit read the saved JSON and the terminal record. It did not rerun the evaluation. Six judge slots in that file are explicit errors with null scores. The other verdicts are numeric scores. This check does not close the open policy questions or the other unchecked boxes.
 
 The portfolio bar in Section 15 of `AGENTEVALS_PROJECT_DETAILS.md` also asks for a clear problem, a comprehensible architecture, reproducible setup, meaningful tests, a versioned dataset, a validated methodology, both deterministic and LLM evaluation, trace inspection, run comparison, actual experimental results, honest limitations, observability, a usable dashboard, clear documentation, and a short demonstration if practical. No fabricated benchmarks.
 

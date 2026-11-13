@@ -203,15 +203,29 @@ export function caseMetric(caseRecord, name, field) {
   return { state: "scored", metric }
 }
 
+export function caseMetricForStage(caseRecord, name, field) {
+  const primary = caseMetric(caseRecord, name, field)
+  if (primary.metric || field !== "stage1_metrics") return primary
+  return caseMetric(caseRecord, name, "stage2_metrics")
+}
+
+function aggregateFor(run, name, aggregateKey) {
+  const primary = Array.isArray(run.aggregates?.[aggregateKey]) ? run.aggregates[aggregateKey] : []
+  const found = primary.find((row) => row.name === name)
+  if (found) return found
+  if (aggregateKey !== "stage1") return null
+  const secondary = Array.isArray(run.aggregates?.stage2) ? run.aggregates.stage2 : []
+  return secondary.find((row) => row.name === name) ?? null
+}
+
 function metricSection(run, aggregateKey, names, field) {
-  const aggregates = Array.isArray(run.aggregates?.[aggregateKey]) ? run.aggregates[aggregateKey] : []
   return names.map((name) => {
-    const aggregate = aggregates.find((row) => row.name === name) ?? null
+    const aggregate = aggregateFor(run, name, aggregateKey)
     const cases = run.cases.map((caseRecord) => ({
       ordinal: caseRecord.ordinal,
       record_id: caseRecord.record_id,
       case_status: caseRecord.case_status,
-      ...caseMetric(caseRecord, name, field),
+      ...caseMetricForStage(caseRecord, name, field),
     }))
     return { name, aggregate, cases }
   })

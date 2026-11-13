@@ -376,18 +376,22 @@ class SequentialExecutionTests(unittest.TestCase):
 
         probe = Probe()
         gate = LLMCallGate()
-        stage1_metrics = ("Task Completion", "Plan Adherence")
-        stage2_metrics = ("Argument Correctness", "Answer Correctness")
+        metric_names = (
+            "Task Completion",
+            "Step Efficiency",
+            "Plan Quality",
+            "Plan Adherence",
+            "Argument Correctness",
+            "Tool Correctness",
+            "Answer Correctness",
+        )
         cases = (
             {"input": "format this", "format": True},
             {"input": "ticket turn", "format": False},
         )
 
         def goldens():
-            for case in cases:
-                yield case
-                for name in stage1_metrics:
-                    probe.request(f"stage1:{name}", lambda: None)
+            yield from cases
 
         def handle(_index, case):
             def invoke():
@@ -406,8 +410,8 @@ class SequentialExecutionTests(unittest.TestCase):
 
         def evaluate():
             for _case in cases:
-                for name in stage2_metrics:
-                    probe.request(f"stage2:{name}", lambda: None)
+                for name in metric_names:
+                    probe.request(name, lambda: None)
 
         finalized = consume_until_break(goldens(), handle)
         drive_stage2(gate, evaluate)
@@ -417,11 +421,9 @@ class SequentialExecutionTests(unittest.TestCase):
             expected.extend([("agent", "start"), ("agent", "end")])
             if case["format"]:
                 expected.extend([("formatter", "start"), ("formatter", "end")])
-            for name in stage1_metrics:
-                expected.extend([(f"stage1:{name}", "start"), (f"stage1:{name}", "end")])
         for _case in cases:
-            for name in stage2_metrics:
-                expected.extend([(f"stage2:{name}", "start"), (f"stage2:{name}", "end")])
+            for name in metric_names:
+                expected.extend([(name, "start"), (name, "end")])
         self.assertTrue(finalized)
         self.assertFalse(gate.active)
         self.assertIsNone(probe.active)
@@ -438,12 +440,76 @@ class SequentialExecutionTests(unittest.TestCase):
         self.assertIn("drive_stage2(", runner_source)
         self.assertIn("use_agent_clock(", runner_source)
         self.assertNotIn("aevaluate", runner_source)
+        self.assertNotIn("evals_iterator", runner_source)
+        self.assertEqual(runner_source.count("evaluate("), 1)
+        self.assertEqual(len(metric_names), len(set(metric_names)))
         self.assertLess(
             runner_source.index("drive_case("),
             runner_source.index("drive_stage2("),
         )
         with self.assertRaises(OverlappingLLMCall):
             probe.request("agent", lambda: probe.request("formatter", lambda: None))
+
+    def test_trace_metrics_read_the_bound_trace_without_a_model_call(self):
+        from deepeval.test_case import LLMTestCase
+
+        case = LLMTestCase(input="refund the book", actual_output="issued")
+        trace = {
+            "name": "refund-agent",
+            "children": [{"name": "trace-marker-span"}],
+        }
+        case._trace_dict = trace
+        seen = []
+
+        class TraceMetric:
+            requires_trace = True
+
+            def __init__(self, name):
+                self.__name__ = name
+
+            def measure(self, test_case):
+                seen.append((self.__name__, test_case._trace_dict))
+                return 1
+
+        names = (
+            "Task Completion",
+            "Step Efficiency",
+            "Plan Quality",
+            "Plan Adherence",
+            "Argument Correctness",
+            "Tool Correctness",
+            "Answer Correctness",
+        )
+        metrics = [TraceMetric(name) for name in names]
+        calls = []
+
+        def evaluate_once(*, test_cases, metrics):
+            calls.append((list(test_cases), list(metrics)))
+            for test_case in test_cases:
+                for metric in metrics:
+                    metric.measure(test_case)
+
+        evaluate_once(test_cases=[case], metrics=metrics)
+        self.assertEqual(len(calls), 1)
+        self.assertEqual([metric.__name__ for metric in calls[0][1]], list(names))
+        self.assertEqual(seen, [(name, trace) for name in names])
+        metric_root = (
+            Path(__file__).resolve().parents[1]
+            / ".venv"
+            / "Lib"
+            / "site-packages"
+            / "deepeval"
+            / "metrics"
+        )
+        for relative in (
+            "task_completion/task_completion.py",
+            "step_efficiency/step_efficiency.py",
+            "plan_quality/plan_quality.py",
+            "plan_adherence/plan_adherence.py",
+        ):
+            source = (metric_root / relative).read_text(encoding="utf-8")
+            self.assertIn("requires_trace = True", source)
+            self.assertIn("test_case._trace_dict", source)
 
 
 if __name__ == "__main__":

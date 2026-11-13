@@ -79,3 +79,67 @@ def require_synchronous_runner(run_async: bool) -> str:
             "metric tasks are not used"
         )
     return "execute_test_cases"
+
+
+# DeepEval's default outer budget is 180 seconds for one synchronous test
+# case, and that budget wraps every metric of the case. The OpenAI client
+# timeout is the same 180 seconds, but it bounds one HTTP call. Seven
+# sequential metrics do not fit in one 180-second case budget.
+PER_METRIC_TIMEOUT_SECONDS = 180.0
+_TASK_TIMEOUT_ENV = "DEEPEVAL_PER_TASK_TIMEOUT_SECONDS_OVERRIDE"
+_ATTEMPT_TIMEOUT_ENV = "DEEPEVAL_PER_ATTEMPT_TIMEOUT_SECONDS_OVERRIDE"
+
+
+def case_timeout_seconds(metric_count: int) -> float:
+    """Return a finite case budget of 180 seconds per synchronous metric."""
+    if isinstance(metric_count, bool) or not isinstance(metric_count, int):
+        raise ValueError("metric_count must be a positive integer")
+    if metric_count < 1:
+        raise ValueError("metric_count must be a positive integer")
+    seconds = PER_METRIC_TIMEOUT_SECONDS * metric_count
+    if seconds <= 0 or seconds == float("inf"):
+        raise ValueError("case timeout must be finite")
+    return seconds
+
+
+def _explicit_timeout(name: str) -> float | None:
+    import os
+
+    raw = os.environ.get(name)
+    if raw is None:
+        return None
+    text = raw.strip()
+    if text == "" or text.lower() in {"none", "null"}:
+        return None
+    try:
+        value = float(text)
+    except ValueError:
+        return None
+    if value <= 0:
+        return None
+    return value
+
+
+def apply_synchronous_case_timeout(metric_count: int) -> float:
+    """Give one synchronous case enough time for each metric.
+
+    An explicit ``DEEPEVAL_PER_TASK_TIMEOUT_SECONDS_OVERRIDE`` is left as
+    DeepEval configured it. Otherwise the case budget is 180 seconds times
+    the number of metrics in this call. The current per-attempt timeout is
+    pinned first, so the larger case budget does not lengthen one provider
+    attempt. ``DEEPEVAL_PER_ATTEMPT_TIMEOUT_SECONDS_OVERRIDE`` is also left
+    unchanged when the environment sets it.
+    """
+    from deepeval.config.settings import get_settings
+
+    settings = get_settings()
+    if _explicit_timeout(_TASK_TIMEOUT_ENV) is not None:
+        return float(settings.DEEPEVAL_PER_TASK_TIMEOUT_SECONDS)
+
+    seconds = case_timeout_seconds(metric_count)
+    if _explicit_timeout(_ATTEMPT_TIMEOUT_ENV) is None:
+        settings.DEEPEVAL_PER_ATTEMPT_TIMEOUT_SECONDS_OVERRIDE = float(
+            settings.DEEPEVAL_PER_ATTEMPT_TIMEOUT_SECONDS
+        )
+    settings.DEEPEVAL_PER_TASK_TIMEOUT_SECONDS_OVERRIDE = seconds
+    return float(settings.DEEPEVAL_PER_TASK_TIMEOUT_SECONDS)

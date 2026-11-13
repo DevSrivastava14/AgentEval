@@ -27,6 +27,7 @@ from deepeval.test_case import LLMTestCase
 from eval_persistence import commit_run
 from run_store import get_run
 from observed_metric import _ObservedMetric, _stage2_progress
+from schema_response import SchemaResponseError
 from test_eval_persistence import (  # noqa: E402
     CAPTURED,
     STARTED,
@@ -206,6 +207,92 @@ class ObservedMetricTests(unittest.TestCase):
             loaded["cases"][0]["tool_evidence"][0]["name"],
             "get_user_purchase_history",
         )
+
+    def test_schema_failure_keeps_earlier_scores_and_continues(self):
+        class Broken(FakeMetric):
+            def measure(self, test_case, *args, **kwargs):
+                self.calls += 1
+                self.score = 0.77
+                self.success = True
+                self.reason = "stale"
+                if self.calls == 1:
+                    raise SchemaResponseError("Nemotron returned invalid JSON for PlanAdherenceScore")
+                self.score = self._score_to_set
+                self.success = True
+                self.reason = "measured"
+                self.error = None
+                return self.score
+
+        first = FakeMetric("Task Completion", 0.8, 0.91)
+        broken = Broken("Plan Adherence", 0.8, 0.4)
+        later = FakeMetric("Argument Correctness", 0.8, 0.2)
+        observed = [_ObservedMetric(metric) for metric in (first, broken, later)]
+        check_at_least_one_metric_has_threshold(observed)
+        cases = [
+            LLMTestCase(input="refund case 0", actual_output="answer 0"),
+            LLMTestCase(input="refund case 1", actual_output="answer 1"),
+        ]
+
+        results = _execute(cases, observed)
+
+        self.assertEqual(broken.calls, 2)
+        self.assertEqual(observed[0].snapshots[0]["score"], 0.91)
+        failed = observed[1].snapshots[0]
+        self.assertIsNone(failed["score"])
+        self.assertIs(failed["success"], False)
+        self.assertIn("invalid JSON", failed["error"])
+        self.assertEqual(observed[1].snapshots[1]["score"], 0.4)
+        self.assertIsNone(observed[1].snapshots[1]["error"])
+        self.assertEqual(results[0].metrics_data[0].score, 0.91)
+        self.assertIsNone(results[0].metrics_data[1].score)
+        self.assertIs(results[0].metrics_data[1].success, False)
+        self.assertIn("invalid JSON", results[0].metrics_data[1].error)
+        self.assertEqual(results[0].metrics_data[2].score, 0.2)
+        self.assertEqual(results[1].metrics_data[1].score, 0.4)
+        self.assertIsNone(results[1].metrics_data[1].error)
+
+        names = [metric.__name__ for metric in observed]
+        recorder = _recorder(_goldens(), names=names)
+        for ordinal in range(7):
+            _seal(recorder, ordinal, answer=f"answer {ordinal}")
+        recorder.capture_stage1(
+            _export([f"refund case {ordinal}" for ordinal in range(7)], STARTED, STARTED),
+            CAPTURED,
+            export_finalized=False,
+        )
+        stored_results = [
+            {
+                "index": index,
+                "input": case.input,
+                "metrics": list(result.metrics_data),
+            }
+            for index, (case, result) in enumerate(zip(cases, results))
+        ]
+        from test_eval_persistence import _verdicts
+
+        for ordinal in range(2, 7):
+            stored_results.append(
+                {
+                    "index": ordinal,
+                    "input": f"refund case {ordinal}",
+                    "metrics": _verdicts(names, 0.5),
+                }
+            )
+        recorder.apply_stage2(stored_results)
+        with tempfile.TemporaryDirectory() as directory:
+            commit_run(recorder.finish(**_timing()), directory)
+            loaded = get_run(recorder.run_id, directory)
+
+        self.assertEqual(loaded["status"], "completed")
+        self.assertIsNone(loaded["failure"])
+        self.assertEqual(loaded["cases"][0]["stage2_metrics"][0]["score"], 0.91)
+        stored = loaded["cases"][0]["stage2_metrics"][1]
+        self.assertEqual(stored["name"], "Plan Adherence")
+        self.assertIsNone(stored["score"])
+        self.assertIs(stored["success"], False)
+        self.assertIn("invalid JSON", stored["error"])
+        self.assertEqual(loaded["cases"][0]["stage2_metrics"][2]["score"], 0.2)
+        self.assertEqual(loaded["cases"][1]["stage2_metrics"][1]["score"], 0.4)
 
 
 if __name__ == "__main__":

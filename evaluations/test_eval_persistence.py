@@ -33,6 +33,7 @@ from eval_persistence import (  # noqa: E402
     read_export,
     saved_message,
     stage2_progress_rows,
+    stored_trace_from_api,
     unsaved_message,
 )
 from run_store import (  # noqa: E402
@@ -861,6 +862,83 @@ class PersistenceTests(unittest.TestCase):
         self.assertEqual(loaded["cases"][2]["stage2_metrics"], [])
         self.assertEqual(loaded["cases"][2]["answer"], "answer 2")
 
+    def test_case_timeout_keeps_finished_verdicts_and_is_not_completed(self):
+        names = list(FULL_METRICS)
+        recorder = _recorder(_goldens(), names=names)
+        for ordinal in range(3):
+            _seal(recorder, ordinal, answer=f"answer {ordinal}")
+        recorder.capture_stage1(
+            _export(["refund case 0", "refund case 1", "refund case 2"], STARTED, STARTED),
+            CAPTURED,
+            export_finalized=False,
+        )
+        finished = _verdicts([names[0]], 0.7)[0]
+        finished["success"] = False
+        rows = stage2_progress_rows(
+            [
+                {
+                    "snapshots": [finished],
+                    "failed_at": None,
+                    "error_verdict": {
+                        "name": names[0],
+                        "threshold": 0.8,
+                        "success": None,
+                        "score": None,
+                        "reason": None,
+                        "evaluation_model": None,
+                        "error": "should not replace the finished verdict",
+                    },
+                }
+            ]
+            + [
+                {
+                    "snapshots": [],
+                    "failed_at": None,
+                    "error_verdict": {
+                        "name": name,
+                        "threshold": 0.8,
+                        "success": None,
+                        "score": None,
+                        "reason": None,
+                        "evaluation_model": None,
+                        "error": "case timed out",
+                    },
+                }
+                for name in names[1:]
+            ],
+            3,
+        )
+        recorder.record_stage2_progress(
+            rows,
+            TimeoutError(
+                "call timed out after 180s (per attempt). "
+                "Increase DEEPEVAL_PER_ATTEMPT_TIMEOUT_SECONDS_OVERRIDE "
+                "(None disables) or reduce work per attempt."
+            ),
+        )
+        commit_run(recorder.finish(**_timing()), self.root)
+        loaded = get_run(recorder.run_id, self.root)
+
+        self.assertEqual(loaded["status"], "partial")
+        self.assertNotEqual(loaded["status"], "completed")
+        self.assertEqual(loaded["failure"]["phase"], "judge")
+        self.assertEqual(loaded["failure"]["error_type"], "TimeoutError")
+        self.assertEqual(loaded["cases"][0]["case_status"], "judge_failed")
+        self.assertEqual(len(loaded["cases"][0]["stage2_metrics"]), 1)
+        self.assertEqual(loaded["cases"][0]["stage2_metrics"][0]["name"], names[0])
+        self.assertEqual(loaded["cases"][0]["stage2_metrics"][0]["score"], 0.7)
+        self.assertIs(loaded["cases"][0]["stage2_metrics"][0]["success"], False)
+        self.assertIsNone(loaded["cases"][0]["stage2_metrics"][0]["error"])
+        self.assertEqual(loaded["cases"][0]["error"]["error_type"], "TimeoutError")
+        self.assertEqual(loaded["cases"][1]["case_status"], "agent_completed")
+        self.assertEqual(loaded["cases"][1]["stage2_metrics"], [])
+        self.assertEqual(loaded["cases"][2]["case_status"], "agent_completed")
+        stage2 = loaded["aggregates"]["stage2"]
+        self.assertEqual([metric["name"] for metric in stage2], [names[0]])
+        self.assertEqual(stage2[0]["passes"], 0)
+        self.assertEqual(stage2[0]["fails"], 1)
+        self.assertEqual(stage2[0]["errors"], 0)
+
     def test_a_failed_metric_cannot_keep_a_fabricated_score(self):
         names = list(FULL_METRICS[:2])
         recorder = _recorder(_goldens(), names=names)
@@ -877,6 +955,114 @@ class PersistenceTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             recorder.record_stage2_progress([[fabricated]], RuntimeError("too many requests"))
         self.assertEqual(recorder.cases[0]["stage2_metrics"], [])
+
+    def test_one_evaluation_copies_trace_metrics_without_judging_them_again(self):
+        names = list(FULL_METRICS)
+        goldens = _goldens()
+        recorder = _recorder(goldens, names=names)
+        exported = json.loads(
+            _export([golden["input"] for golden in goldens], STARTED, STARTED).decode("utf-8")
+        )
+        results = []
+        for ordinal, golden in enumerate(goldens):
+            _seal(recorder, ordinal, answer=f"answer {ordinal}")
+            trace = stored_trace_from_api(exported["testCases"][ordinal]["trace"])
+            self.assertIsNotNone(trace)
+            recorder.remember_trace(ordinal, trace)
+            results.append(
+                {
+                    "index": ordinal,
+                    "input": golden["input"],
+                    "metrics": _verdicts(names, 0.4),
+                }
+            )
+        recorder.apply_stage2(results)
+        stage2_scores = [
+            metric["score"] for metric in recorder.cases[0]["stage2_metrics"]
+        ]
+        recorder.attach_collected_traces()
+        commit_run(recorder.finish(**_timing()), self.root)
+        loaded = get_run(recorder.run_id, self.root)
+
+        self.assertEqual(loaded["status"], "completed")
+        self.assertEqual(
+            [metric["name"] for metric in loaded["cases"][0]["stage2_metrics"]],
+            names,
+        )
+        self.assertEqual(
+            [metric["name"] for metric in loaded["cases"][0]["stage1_metrics"]],
+            list(STAGE1_METRIC_NAMES),
+        )
+        self.assertEqual(
+            [metric["score"] for metric in loaded["cases"][0]["stage1_metrics"]],
+            stage2_scores[:4],
+        )
+        self.assertEqual(loaded["stage1"]["status"], "attached")
+        self.assertEqual(loaded["stage1"]["tool_alignment"], "matched")
+        self.assertEqual(
+            loaded["cases"][0]["stage1_trace"]["tool_spans"][0]["name"],
+            "get_user_purchase_history",
+        )
+        self.assertEqual(len(loaded["aggregates"]["stage2"]), 7)
+        self.assertEqual(len(loaded["aggregates"]["stage1"]), 4)
+        for name in names:
+            aggregate = next(
+                item for item in loaded["aggregates"]["stage2"] if item["name"] == name
+            )
+            self.assertEqual(aggregate["scores"], [0.4] * len(goldens))
+
+    def test_an_agent_failure_keeps_earlier_cases_after_the_one_evaluation(self):
+        names = list(FULL_METRICS)
+        recorder = _recorder(_goldens(), names=names)
+        _seal(recorder, 0, answer="answer 0")
+        exported = json.loads(
+            _export(["refund case 0"], STARTED, STARTED).decode("utf-8")
+        )
+        recorder.remember_trace(
+            0, stored_trace_from_api(exported["testCases"][0]["trace"])
+        )
+        recorder.fail_agent(1, RuntimeError("agent stopped"))
+        recorder.apply_stage2(
+            [{"index": 0, "input": "refund case 0", "metrics": _verdicts(names, 0.4)}]
+        )
+        recorder.attach_collected_traces()
+        commit_run(recorder.finish(**_timing()), self.root)
+        loaded = get_run(recorder.run_id, self.root)
+
+        self.assertEqual(loaded["status"], "partial")
+        self.assertEqual(loaded["failure"]["phase"], "agent")
+        self.assertEqual(loaded["failure"]["error_type"], "RuntimeError")
+        self.assertEqual(len(loaded["cases"][0]["stage2_metrics"]), 7)
+        self.assertEqual(len(loaded["cases"][0]["stage1_metrics"]), 4)
+        self.assertEqual(loaded["cases"][1]["case_status"], "agent_failed")
+        self.assertEqual(loaded["cases"][1]["stage2_metrics"], [])
+        self.assertEqual(loaded["stage1"]["status"], "attached")
+
+    def test_missing_trace_evidence_is_rejected_and_the_run_stays_partial(self):
+        names = list(FULL_METRICS)
+        recorder = _recorder(_goldens(), names=names)
+        for ordinal in range(3):
+            _seal(recorder, ordinal, answer=f"answer {ordinal}")
+        recorder.remember_trace(0, None)
+        finished = _verdicts([names[0]], 0.7)[0]
+        finished["success"] = False
+        recorder.record_stage2_progress(
+            [[finished], [], []],
+            TimeoutError("call timed out after 180s (per attempt)."),
+        )
+        recorder.attach_collected_traces()
+        commit_run(recorder.finish(**_timing()), self.root)
+        loaded = get_run(recorder.run_id, self.root)
+
+        self.assertEqual(loaded["status"], "partial")
+        self.assertNotEqual(loaded["status"], "completed")
+        self.assertEqual(loaded["stage1"]["status"], "rejected")
+        self.assertEqual(loaded["stage1"]["reason"], "trace_metrics_incomplete")
+        self.assertEqual(len(loaded["stage1"]["source_sha256"]), 64)
+        self.assertEqual(loaded["cases"][0]["stage1_metrics"], [])
+        self.assertIsNone(loaded["cases"][0]["stage1_trace"])
+        self.assertEqual(loaded["cases"][0]["stage2_metrics"][0]["score"], 0.7)
+        self.assertEqual(loaded["cases"][1]["stage2_metrics"], [])
 
     def test_a_short_plan_is_rejected_before_writing(self):
         recorder = _recorder(_goldens(6))

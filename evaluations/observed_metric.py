@@ -11,15 +11,29 @@ from deepeval.metrics.base_metric import BaseMetric
 
 try:
     from .eval_persistence import metric_verdict, stage2_progress_rows
+    from .schema_response import is_schema_failure
 except ImportError:
     from eval_persistence import metric_verdict, stage2_progress_rows
+    from schema_response import is_schema_failure
 
 
 class _ObservedMetric(BaseMetric):
-    """Remember each successful measure. A raise keeps that point and no score."""
+    """Remember each measure that returns.
+
+    A schema failure is stored as an error with no score so later metrics
+    continue. Any other exception keeps the earlier snapshots and is re-raised.
+    """
 
     _LOCAL_ATTRIBUTES = frozenset(
-        {"_inner", "snapshots", "failed_at", "failure", "measure"}
+        {
+            "_inner",
+            "snapshots",
+            "failed_at",
+            "failure",
+            "measure",
+            "_snapshot",
+            "_record_schema_failure",
+        }
     )
 
     def __init__(self, inner):
@@ -42,18 +56,39 @@ class _ObservedMetric(BaseMetric):
             return
         setattr(self._inner, name, value)
 
-    def measure(self, *args, **kwargs):
-        try:
-            measured = self._inner.measure(*args, **kwargs)
-        except Exception as exc:
-            self.failed_at = len(self.snapshots)
-            self.failure = exc
-            raise
+    def _snapshot(self) -> dict:
         snapshot = metric_verdict(self._inner)
         configured_name = self._inner.__name__
         if isinstance(configured_name, str) and configured_name:
             snapshot["name"] = configured_name
+        return snapshot
+
+    def _record_schema_failure(self, exc: BaseException) -> None:
+        """Keep the failed attempt in order and let the next metric run."""
+        message = str(exc).strip() or type(exc).__name__
+        self._inner.error = message
+        self._inner.score = None
+        self._inner.reason = None
+        self._inner.success = False
+        snapshot = self._snapshot()
+        snapshot["score"] = None
+        snapshot["reason"] = None
+        snapshot["success"] = False
+        snapshot["error"] = message
         self.snapshots.append(snapshot)
+
+    def measure(self, *args, **kwargs):
+        self._inner.error = None
+        try:
+            measured = self._inner.measure(*args, **kwargs)
+        except Exception as exc:
+            if is_schema_failure(exc):
+                self._record_schema_failure(exc)
+                return None
+            self.failed_at = len(self.snapshots)
+            self.failure = exc
+            raise
+        self.snapshots.append(self._snapshot())
         return measured
 
 

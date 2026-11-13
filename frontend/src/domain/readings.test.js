@@ -545,6 +545,34 @@ test("pages keep the same stored scores, evidence, and failure class", () => {
   assert.equal(classes.filter((item) => item.endsWith(":3") && item.startsWith("incomplete")).length, 0)
 })
 
+test("a single stage-2 result shows each trace metric once when stage 1 has no score", () => {
+  const traced = metric("Task Completion", 0.7, false, { reason: "one evaluation" })
+  const run = shell({
+    status: "partial",
+    aggregates: {
+      stage1: [],
+      stage2: [
+        { name: "Task Completion", threshold: 0.8, scores: [0.7], passes: 0, fails: 1, errors: 0, not_scored: 0, derived_mean: 0.7 },
+      ],
+    },
+    cases: [
+      {
+        ordinal: 0,
+        case_status: "judge_failed",
+        stage1_metrics: [],
+        stage2_metrics: [traced],
+      },
+    ],
+  })
+  const board = metricSections(run)
+  assert.equal(board.stage1[0].cases[0].state, "scored_fail")
+  assert.equal(board.stage1[0].cases[0].metric.score, 0.7)
+  assert.equal(board.stage1[0].cases[0].metric.reason, "one evaluation")
+  assert.equal(board.stage1[0].aggregate.derived_mean, 0.7)
+  assert.equal(board.stage2.every((section) => section.cases[0].metric?.name !== "Task Completion"), true)
+  assert.equal(metricSlotStatus(board.stage1[1]), "not_run")
+})
+
 test("all seven metric slots stay visible and absent stages stay Not run", () => {
   const names = [...STAGE1_METRICS, ...STAGE2_METRICS]
   const absent = shell({

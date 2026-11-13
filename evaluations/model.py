@@ -3,14 +3,24 @@ import os
 import json
 
 from dotenv import load_dotenv
-from pydantic import BaseModel, ValidationError
+from pydantic import ValidationError
 from openai import OpenAI, AsyncOpenAI
 from deepeval.models import DeepEvalBaseLLM
 
 try:
     from .nvidia_rate_limit import paced_async_client, paced_sync_client
+    from .schema_response import (
+        SCHEMA_RESPONSE_ATTEMPTS,
+        parse_schema_response,
+        schema_failure,
+    )
 except ImportError:
     from nvidia_rate_limit import paced_async_client, paced_sync_client
+    from schema_response import (
+        SCHEMA_RESPONSE_ATTEMPTS,
+        parse_schema_response,
+        schema_failure,
+    )
 
 load_dotenv()
 
@@ -51,32 +61,43 @@ class NemotronEvalModel(DeepEvalBaseLLM):
     def load_model(self):
         return self.client
 
-    @staticmethod
-    def _parse_schema_response(content: str, schema):
-        """Parse JSON and normalize known schema-shape mismatches."""
-        data = json.loads(content)
-
-        # DeepEval's Verdicts schema expects a "verdicts" list.
-        if (
-            schema.__name__ == "Verdicts"
-            and isinstance(data, dict)
-            and "verdict" in data
-            and "verdicts" not in data
-        ):
-            data = {"verdicts": [data]}
-
-        return schema.model_validate(data)
-
-    def _generate(self, prompt: str, schema=None):
-        messages = [{"role": "user", "content": prompt}]
-
+    def _schema_messages(self, prompt: str, schema):
+        content = prompt
         if schema is not None:
-            messages[0]["content"] += (
+            content += (
                 "\n\nReturn a JSON object matching this JSON Schema:\n"
                 + json.dumps(schema.model_json_schema())
             )
+        return [{"role": "user", "content": content}]
 
-        for attempt in range(2):
+    def _reject_schema(self, messages: list, schema, content: str, exc: Exception, attempt: int):
+        """Use the one correction attempt, then raise a schema error."""
+        if attempt + 1 < SCHEMA_RESPONSE_ATTEMPTS:
+            messages.append({"role": "assistant", "content": content})
+            messages.append(
+                {
+                    "role": "user",
+                    "content": (
+                        "Your previous response did not match the "
+                        "required JSON schema. Correct it and return "
+                        "only a valid JSON object matching this schema. "
+                        "Do not omit required fields.\n"
+                        + json.dumps(schema.model_json_schema())
+                    ),
+                }
+            )
+            return
+        print(
+            f"Schema response failed for {schema.__name__} "
+            f"after {SCHEMA_RESPONSE_ATTEMPTS} attempts.",
+            flush=True,
+        )
+        raise schema_failure(schema, content, exc) from exc
+
+    def _generate(self, prompt: str, schema=None):
+        messages = self._schema_messages(prompt, schema)
+
+        for attempt in range(SCHEMA_RESPONSE_ATTEMPTS):
             kwargs = {
                 "model": self.model_name,
                 "messages": messages,
@@ -95,44 +116,16 @@ class NemotronEvalModel(DeepEvalBaseLLM):
                 return content
 
             try:
-                return self._parse_schema_response(content, schema)
-
+                return parse_schema_response(content, schema)
             except (json.JSONDecodeError, ValidationError) as exc:
-                if attempt == 1:
-                    raise ValueError(
-                        f"Nemotron returned invalid JSON for "
-                        f"{schema.__name__}: {content}"
-                    ) from exc
-
-                # Retry once with explicit correction instructions.
-                messages.append(
-                    {"role": "assistant", "content": content}
-                )
-                messages.append(
-                    {
-                        "role": "user",
-                        "content": (
-                            "Your previous response did not match the "
-                            "required JSON schema. Correct it and return "
-                            "only a valid JSON object matching this schema. "
-                            "Do not omit required fields.\n"
-                            + json.dumps(schema.model_json_schema())
-                        ),
-                    }
-                )
+                self._reject_schema(messages, schema, content, exc, attempt)
 
         raise RuntimeError("Unexpected schema-generation failure.")
 
     async def _a_generate(self, prompt: str, schema=None):
-        messages = [{"role": "user", "content": prompt}]
+        messages = self._schema_messages(prompt, schema)
 
-        if schema is not None:
-            messages[0]["content"] += (
-                "\n\nReturn a JSON object matching this JSON Schema:\n"
-                + json.dumps(schema.model_json_schema())
-            )
-
-        for attempt in range(2):
+        for attempt in range(SCHEMA_RESPONSE_ATTEMPTS):
             kwargs = {
                 "model": self.model_name,
                 "messages": messages,
@@ -153,30 +146,9 @@ class NemotronEvalModel(DeepEvalBaseLLM):
                 return content
 
             try:
-                return self._parse_schema_response(content, schema)
-
+                return parse_schema_response(content, schema)
             except (json.JSONDecodeError, ValidationError) as exc:
-                if attempt == 1:
-                    raise ValueError(
-                        f"Nemotron returned invalid JSON for "
-                        f"{schema.__name__}: {content}"
-                    ) from exc
-
-                messages.append(
-                    {"role": "assistant", "content": content}
-                )
-                messages.append(
-                    {
-                        "role": "user",
-                        "content": (
-                            "Your previous response did not match the "
-                            "required JSON schema. Correct it and return "
-                            "only a valid JSON object matching this schema. "
-                            "Do not omit required fields.\n"
-                            + json.dumps(schema.model_json_schema())
-                        ),
-                    }
-                )
+                self._reject_schema(messages, schema, content, exc, attempt)
 
         raise RuntimeError("Unexpected schema-generation failure.")
 
