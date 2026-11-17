@@ -18,7 +18,10 @@ import {
   loadOverview,
   meanSeries,
   metricCaseLabel,
+  caseVerdicts,
+  metricReport,
   metricSections,
+  reportTableRows,
   metricSlotStatus,
   overviewPhase,
   readingsStayWithStore,
@@ -659,4 +662,399 @@ test("all seven metric slots stay visible and absent stages stay Not run", () =>
   assert.ok(traces.stage2.every((section) => metricSlotStatus(section) === "not_run"))
   assert.equal(metricCaseLabel(traces.stage2[0].cases[0], "not_run"), "Not run")
   assert.equal(metricCaseLabel({ state: "not_scored", metric: null, case_status: "judge_failed" }, "recorded"), "Unavailable")
+})
+
+test("metricReport returns the seven metrics in report order", () => {
+  const names = metricReport(shell()).map((row) => row.name)
+  assert.deepEqual(names, [...STAGE1_METRICS, ...STAGE2_METRICS])
+  assert.equal(names.length, 7)
+  assert.equal(new Set(names).size, 7)
+})
+
+test("metricReport keeps the stage 1 trace verdict when stage 2 differs", () => {
+  const stage1Task = metric("Task Completion", 0.2, false, { reason: "trace copy" })
+  const stage2Task = metric("Task Completion", 0.9, true, { reason: "other copy" })
+  const stage1Mean = { name: "Task Completion", threshold: 0.8, scores: [0.2], passes: 0, fails: 1, errors: 0, not_scored: 0, derived_mean: 0.2 }
+  const stage2Mean = { name: "Task Completion", threshold: 0.8, scores: [0.9], passes: 1, fails: 0, errors: 0, not_scored: 0, derived_mean: 0.9 }
+  const report = metricReport(shell({
+    aggregates: { stage1: [stage1Mean], stage2: [stage2Mean] },
+    cases: [{
+      ordinal: 0,
+      record_id: "d6-01",
+      case_status: "completed",
+      stage1_metrics: [stage1Task],
+      stage2_metrics: [stage2Task],
+    }],
+  }))
+  const task = report[0]
+  assert.equal(task.name, "Task Completion")
+  assert.equal(task.cases[0].metric, stage1Task)
+  assert.equal(task.cases[0].state, "scored_fail")
+  assert.equal(task.cases[0].metric.score, 0.2)
+  assert.equal(task.aggregate, stage1Mean)
+  assert.equal(chartRows(task)[0].score, 0.2)
+})
+
+test("metricReport keeps a stage 1 case verdict when only the stage 2 aggregate exists", () => {
+  const stage1Task = metric("Task Completion", 0.2, false, { reason: "trace copy" })
+  const stage2Task = metric("Task Completion", 0.9, true, { reason: "other copy" })
+  const stage2Mean = {
+    name: "Task Completion",
+    threshold: 0.8,
+    scores: [0.9],
+    passes: 1,
+    fails: 0,
+    errors: 0,
+    not_scored: 0,
+    derived_mean: 0.9,
+  }
+  const report = metricReport(shell({
+    aggregates: { stage1: [], stage2: [stage2Mean] },
+    cases: [{
+      ordinal: 0,
+      record_id: "d6-01",
+      case_status: "completed",
+      stage1_metrics: [stage1Task],
+      stage2_metrics: [stage2Task],
+    }],
+  }))
+  const task = report[0]
+  assert.equal(task.cases[0].metric, stage1Task)
+  assert.equal(task.cases[0].state, "scored_fail")
+  assert.equal(task.cases[0].metric.score, 0.2)
+  assert.equal(task.aggregate, stage2Mean)
+  assert.equal(task.aggregate.derived_mean, 0.9)
+  assert.notEqual(task.cases[0].metric.score, task.aggregate.derived_mean)
+})
+
+test("metricReport uses stage 2 when the stage 1 trace object is absent", () => {
+  const stage2Task = metric("Task Completion", 0.4, false, { reason: "only stage 2" })
+  const stage2Mean = { name: "Task Completion", threshold: 0.8, scores: [0.4], passes: 0, fails: 1, errors: 0, not_scored: 0, derived_mean: 0.4 }
+  const report = metricReport(shell({
+    aggregates: { stage1: [], stage2: [stage2Mean] },
+    cases: [{
+      ordinal: 0,
+      record_id: "d6-01",
+      case_status: "completed",
+      stage1_metrics: [],
+      stage2_metrics: [stage2Task],
+    }],
+  }))
+  const task = report[0]
+  assert.equal(task.cases[0].metric, stage2Task)
+  assert.equal(task.cases[0].state, "scored_fail")
+  assert.equal(task.aggregate, stage2Mean)
+  assert.equal(metricSlotStatus(report[1]), "not_run")
+})
+
+test("metricReport reads the three outcome metrics from stage 2 only", () => {
+  const argument = metric("Argument Correctness", 0.75, false)
+  const tool = metric("Tool Correctness", 1, true)
+  const answer = metric("Answer Correctness [GEval]", 0.8, true)
+  const stray = metric("Argument Correctness", 0.1, false, { reason: "not this side" })
+  const report = metricReport(shell({
+    cases: [{
+      ordinal: 0,
+      record_id: "d6-01",
+      case_status: "completed",
+      stage1_metrics: [stray],
+      stage2_metrics: [argument, tool, answer],
+    }],
+  }))
+  assert.equal(report[4].cases[0].metric, argument)
+  assert.equal(report[5].cases[0].metric, tool)
+  assert.equal(report[6].cases[0].metric, answer)
+  assert.equal(report[6].name, "Answer Correctness [GEval]")
+  assert.equal(report[4].cases[0].metric.score, 0.75)
+})
+
+test("metricReport leaves trace metrics not run on a remaining-only run", () => {
+  const stage2Task = metric("Task Completion", 0.9, true)
+  const stage2Mean = { name: "Task Completion", threshold: 0.8, scores: [0.9], passes: 1, fails: 0, errors: 0, not_scored: 0, derived_mean: 0.9 }
+  const tool = metric("Tool Correctness", 1, true)
+  const report = metricReport(shell({
+    runner: { entrypoint: "evaluations/eval_all.py", remaining_only: true },
+    aggregates: { stage1: [], stage2: [stage2Mean, { name: "Tool Correctness", threshold: 0.9, scores: [1], passes: 1, fails: 0, errors: 0, not_scored: 0, derived_mean: 1 }] },
+    cases: [{
+      ordinal: 0,
+      record_id: "d6-01",
+      case_status: "completed",
+      stage1_metrics: [],
+      stage2_metrics: [stage2Task, tool],
+    }],
+  }))
+  for (const row of report.slice(0, 4)) {
+    assert.equal(metricSlotStatus(row), "not_run")
+    assert.equal(row.aggregate, null)
+    assert.equal(row.cases[0].state, "not_scored")
+    assert.equal(row.cases[0].metric, null)
+    assert.equal(metricCaseLabel(row.cases[0], "not_run"), "Not run")
+    assert.equal(chartRows(row)[0].score, null)
+  }
+  assert.equal(report[0].cases[0].metric, null)
+  assert.equal(report[5].cases[0].metric, tool)
+  assert.equal(report[5].cases[0].state, "scored_pass")
+})
+
+test("metricReport keeps an evaluation error, a zero, a null score, and a missing object distinct", () => {
+  const report = metricReport(shell({
+    cases: [
+      {
+        ordinal: 0,
+        record_id: "legacy-05",
+        case_status: "completed",
+        stage1_metrics: [metric("Plan Quality", null, false, { error: "empty schema" })],
+        stage2_metrics: [metric("Tool Correctness", 0, false)],
+      },
+      {
+        ordinal: 1,
+        record_id: "d6-02",
+        case_status: "completed",
+        stage1_metrics: [metric("Plan Quality", null, null)],
+        stage2_metrics: [],
+      },
+      {
+        ordinal: 2,
+        record_id: "d6-03",
+        case_status: "completed",
+        stage1_metrics: [],
+        stage2_metrics: [],
+      },
+    ],
+  }))
+  const plan = report[2]
+  const tool = report[5]
+  assert.equal(plan.cases[0].state, "metric_error")
+  assert.equal(plan.cases[0].metric.score, null)
+  assert.equal(metricCaseLabel(plan.cases[0], "recorded"), "Evaluation error")
+  assert.equal(chartRows(plan)[0].score, null)
+  assert.equal(plan.cases[1].state, "missing")
+  assert.equal(metricCaseLabel(plan.cases[1], "recorded"), "Completed, not scored")
+  assert.equal(chartRows(plan)[1].score, null)
+  assert.notEqual(plan.cases[0].state, plan.cases[1].state)
+  assert.equal(plan.cases[2].state, "not_scored")
+  assert.equal(plan.cases[2].metric, null)
+  assert.equal(metricCaseLabel(plan.cases[2], "recorded"), "Not scored")
+  assert.equal(chartRows(plan)[2].score, null)
+  assert.equal(tool.cases[0].state, "scored_fail")
+  assert.equal(tool.cases[0].metric.score, 0)
+  assert.equal(chartRows(tool)[0].score, 0)
+  assert.equal(tool.cases[2].state, "not_scored")
+  assert.notEqual(tool.cases[2].state, "scored_pass")
+})
+
+test("run views receive seven unique aggregate rows from metricReport", () => {
+  const stage1Mean = { name: "Task Completion", threshold: 0.8, scores: [0.2], passes: 0, fails: 1, errors: 0, not_scored: 0, derived_mean: 0.2 }
+  const stage2Mean = { name: "Task Completion", threshold: 0.8, scores: [0.9], passes: 1, fails: 0, errors: 0, not_scored: 0, derived_mean: 0.9 }
+  const toolMean = { name: "Tool Correctness", threshold: 0.9, scores: [0], passes: 0, fails: 1, errors: 0, not_scored: 0, derived_mean: 0 }
+  const rows = reportTableRows(shell({
+    aggregates: { stage1: [stage1Mean], stage2: [stage2Mean, toolMean] },
+    cases: [{
+      ordinal: 0,
+      record_id: "d6-01",
+      case_status: "completed",
+      stage1_metrics: [metric("Task Completion", 0.2, false)],
+      stage2_metrics: [metric("Task Completion", 0.9, true), metric("Tool Correctness", 0, false)],
+    }],
+  }))
+  const names = rows.map((row) => row.name)
+  assert.deepEqual(names, [...STAGE1_METRICS, ...STAGE2_METRICS])
+  assert.equal(new Set(names).size, 7)
+  assert.equal(rows.filter((row) => row.name === "Task Completion").length, 1)
+  assert.equal(rows[0], stage1Mean)
+  assert.equal(rows[5], toolMean)
+  assert.equal(rows[1].stored, false)
+  assert.equal(meanSeries(rows).some((item) => item.label === "Task Completion" && item.value === 0.9), false)
+  assert.deepEqual(meanSeries(rows), [
+    { label: "Task Completion", value: 0.2 },
+    { label: "Tool Correctness", value: 0 },
+  ])
+})
+
+test("case verdicts match metricReport when the stage copies differ", () => {
+  const stage1Task = metric("Task Completion", 0.2, false, { reason: "trace copy" })
+  const stage2Task = metric("Task Completion", 0.9, true, { reason: "other copy" })
+  const error = metric("Plan Quality", null, false, { error: "empty schema" })
+  const run = shell({
+    runner: { remaining_only: false },
+    aggregates: { stage1: [], stage2: [] },
+    cases: [
+      {
+        ordinal: 4,
+        record_id: "d6-12",
+        case_status: "completed",
+        stage1_metrics: [stage1Task, error],
+        stage2_metrics: [stage2Task, metric("Tool Correctness", 0, false), metric("Answer Correctness [GEval]", null, null)],
+      },
+      {
+        ordinal: 5,
+        record_id: "d6-13",
+        case_status: "not_run",
+        stage1_metrics: [],
+        stage2_metrics: [],
+      },
+    ],
+  })
+  const verdicts = caseVerdicts(run, 4)
+  const report = metricReport(run)
+  assert.deepEqual(verdicts.map((item) => item.name), report.map((item) => item.name))
+  assert.equal(verdicts[0].metric, stage1Task)
+  assert.equal(verdicts[0].state, report[0].cases[0].state)
+  assert.equal(verdicts[0].state, "scored_fail")
+  assert.equal(verdicts[2].state, "metric_error")
+  assert.equal(metricCaseLabel(verdicts[2], verdicts[2].slot), "Evaluation error")
+  assert.equal(verdicts[5].metric.score, 0)
+  assert.equal(verdicts[5].state, "scored_fail")
+  assert.equal(verdicts[6].state, "missing")
+  assert.equal(metricCaseLabel(verdicts[6], verdicts[6].slot), "Completed, not scored")
+  const skipped = caseVerdicts(shell({
+    runner: { remaining_only: true },
+    cases: [{
+      ordinal: 0,
+      record_id: "d6-01",
+      case_status: "completed",
+      stage1_metrics: [],
+      stage2_metrics: [metric("Task Completion", 1, true), metric("Tool Correctness", 1, true)],
+    }],
+  }), 0)
+  assert.equal(skipped[0].metric, null)
+  assert.equal(skipped[0].state, "not_scored")
+  assert.equal(metricCaseLabel(skipped[0], skipped[0].slot), "Not run")
+  assert.equal(skipped[5].state, "scored_pass")
+  assert.equal(caseVerdicts(run, 5)[0].state, "not_scored")
+  assert.equal(metricCaseLabel(caseVerdicts(run, 5)[0], caseVerdicts(run, 5)[0].slot), "Not run")
+})
+
+function metricErrors(run) {
+  return failureFindings(run).filter((item) => item.group === "metric_error")
+}
+
+test("a copied trace-metric error produces one finding from stage 1", () => {
+  const copied = metric("Task Completion", null, false, { error: "empty schema" })
+  const other = metric("Task Completion", null, false, { error: "empty schema" })
+  const findings = metricErrors(shell({
+    cases: [{
+      ordinal: 0,
+      case_status: "completed",
+      stage1_metrics: [copied],
+      stage2_metrics: [other],
+    }],
+  }))
+  assert.equal(findings.length, 1)
+  assert.equal(findings[0].title, "Task Completion")
+  assert.equal(findings[0].detail, "empty schema")
+  assert.equal(findings[0].source, "stage1_metrics.error")
+  assert.equal(findings[0].score, null)
+  assert.equal(findings[0].group, "metric_error")
+})
+
+test("a differing stage 2 trace error is not reported when stage 1 exists", () => {
+  const findings = metricErrors(shell({
+    cases: [{
+      ordinal: 4,
+      case_status: "completed",
+      stage1_metrics: [metric("Plan Quality", null, false, { error: "trace copy" })],
+      stage2_metrics: [metric("Plan Quality", null, false, { error: "other copy" })],
+    }],
+  }))
+  assert.equal(findings.length, 1)
+  assert.equal(findings[0].detail, "trace copy")
+  assert.equal(findings[0].source, "stage1_metrics.error")
+  assert.equal(findings.some((item) => item.detail === "other copy"), false)
+})
+
+test("a trace metric absent from stage 1 reports the stage 2 error", () => {
+  const findings = metricErrors(shell({
+    cases: [{
+      ordinal: 1,
+      case_status: "completed",
+      stage1_metrics: [],
+      stage2_metrics: [metric("Step Efficiency", null, false, { error: "stage two only" })],
+    }],
+  }))
+  assert.equal(findings.length, 1)
+  assert.equal(findings[0].title, "Step Efficiency")
+  assert.equal(findings[0].detail, "stage two only")
+  assert.equal(findings[0].source, "stage2_metrics.error")
+})
+
+test("outcome metric errors come from stage 2 only", () => {
+  const findings = metricErrors(shell({
+    cases: [{
+      ordinal: 2,
+      case_status: "completed",
+      stage1_metrics: [metric("Argument Correctness", null, false, { error: "stray stage 1" })],
+      stage2_metrics: [
+        metric("Argument Correctness", null, false, { error: "outcome copy" }),
+        metric("Tool Correctness", 0, false),
+        metric("Answer Correctness [GEval]", null, false, { error: "answer schema" }),
+      ],
+    }],
+  }))
+  assert.deepEqual(findings.map((item) => item.title), ["Argument Correctness", "Answer Correctness [GEval]"])
+  assert.deepEqual(findings.map((item) => item.detail), ["outcome copy", "answer schema"])
+  assert.equal(findings.every((item) => item.source === "stage2_metrics.error"), true)
+  assert.equal(findings.some((item) => item.detail === "stray stage 1"), false)
+  assert.equal(failureFindings(shell({
+    cases: [{
+      ordinal: 2,
+      case_status: "completed",
+      stage1_metrics: [metric("Tool Correctness", null, false, { error: "stray tool" })],
+      stage2_metrics: [],
+    }],
+  })).some((item) => item.group === "metric_error"), false)
+})
+
+test("remaining_only suppresses trace findings and keeps outcome errors", () => {
+  const findings = metricErrors(shell({
+    runner: { remaining_only: true },
+    cases: [{
+      ordinal: 0,
+      case_status: "completed",
+      stage1_metrics: [],
+      stage2_metrics: [
+        metric("Task Completion", null, false, { error: "stale trace" }),
+        metric("Tool Correctness", null, false, { error: "tool schema" }),
+      ],
+    }],
+  }))
+  assert.equal(findings.length, 1)
+  assert.equal(findings[0].title, "Tool Correctness")
+  assert.equal(findings[0].detail, "tool schema")
+  assert.equal(findings[0].source, "stage2_metrics.error")
+  assert.equal(findings.some((item) => item.title === "Task Completion"), false)
+})
+
+test("distinct metric errors stay separate by case and metric", () => {
+  const findings = metricErrors(shell({
+    cases: [
+      {
+        ordinal: 0,
+        case_status: "completed",
+        stage1_metrics: [
+          metric("Plan Quality", null, false, { error: "plan empty" }),
+          metric("Plan Adherence", null, false, { error: "adherence empty" }),
+        ],
+        stage2_metrics: [
+          metric("Plan Quality", null, false, { error: "plan empty" }),
+          metric("Plan Adherence", null, false, { error: "adherence empty" }),
+        ],
+      },
+      {
+        ordinal: 7,
+        case_status: "completed",
+        stage1_metrics: [metric("Plan Quality", null, false, { error: "other case" })],
+        stage2_metrics: [metric("Plan Quality", null, false, { error: "other case" })],
+      },
+    ],
+  }))
+  assert.deepEqual(
+    findings.map((item) => `${item.case_ordinal}:${item.title}:${item.detail}`),
+    [
+      "0:Plan Quality:plan empty",
+      "0:Plan Adherence:adherence empty",
+      "7:Plan Quality:other case",
+    ],
+  )
+  assert.equal(findings.every((item) => item.group === "metric_error" && item.score === null), true)
 })

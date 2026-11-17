@@ -1,8 +1,11 @@
+import { DataTable, DataTableColumn, DataTableHead } from "@/components/ui/DataTable"
 import { storedMean } from "@/domain/readings"
 
 function scoreText(score) {
   return typeof score === "number" && Number.isFinite(score) ? String(score) : "missing"
 }
+
+const numericCell = "py-3 pr-4 text-right font-mono text-xs tabular-nums"
 
 function AggregateTable({ rows, empty, title = "Aggregate" }) {
   if (!rows || rows.length === 0) {
@@ -10,42 +13,46 @@ function AggregateTable({ rows, empty, title = "Aggregate" }) {
   }
   return (
     <div>
-      <p className="mb-3 max-w-3xl text-sm leading-relaxed text-ink/70">
+      <p className="mb-3 max-w-3xl text-sm leading-relaxed text-ink/80">
         Each scores list includes only cases that have this verdict, in case order. A null entry is a missing score. Cases without a verdict are counted under not scored and are left out of the list.
       </p>
-      <div className="overflow-x-auto border-t border-line" tabIndex={0} aria-label={`${title} scores`}>
-      <table className="w-full min-w-[44rem] border-collapse text-left">
-        <thead>
-          <tr className="font-mono text-[11px] tracking-[0.14em] text-ink/60 uppercase">
-            <th scope="col" className="py-3 pr-4 font-medium">Metric</th>
-            <th scope="col" className="py-3 pr-4 font-medium">Threshold</th>
-            <th scope="col" className="py-3 pr-4 font-medium">Passes</th>
-            <th scope="col" className="py-3 pr-4 font-medium">Fails</th>
-            <th scope="col" className="py-3 pr-4 font-medium">Errors</th>
-            <th scope="col" className="py-3 pr-4 font-medium">Not scored</th>
-            <th scope="col" className="py-3 pr-4 font-medium">Derived mean</th>
-            <th scope="col" className="py-3 font-medium">Scores</th>
-          </tr>
-        </thead>
+      <DataTable label={`${title} scores`}>
+        <DataTableHead>
+          <DataTableColumn>Metric</DataTableColumn>
+          <DataTableColumn align="right">Threshold</DataTableColumn>
+          <DataTableColumn align="right">Passes</DataTableColumn>
+          <DataTableColumn align="right">Fails</DataTableColumn>
+          <DataTableColumn align="right">Errors</DataTableColumn>
+          <DataTableColumn align="right">Not scored</DataTableColumn>
+          <DataTableColumn align="right">Derived mean</DataTableColumn>
+          <DataTableColumn align="left" flush>Scores</DataTableColumn>
+        </DataTableHead>
         <tbody>
           {rows.map((row) => {
+            if (row.stored === false) {
+              return (
+                <tr key={row.name} className="border-t border-line align-top">
+                  <td className="py-3 pr-4 text-sm font-medium">{row.name}</td>
+                  <td className="py-3 text-left font-mono text-xs text-ink/75" colSpan={7}>not stored</td>
+                </tr>
+              )
+            }
             const mean = storedMean(row)
             return (
               <tr key={row.name} className="border-t border-line align-top">
-                <td className="py-3 pr-4 text-sm">{row.name}</td>
-                <td className="py-3 pr-4 font-mono text-xs">{row.threshold}</td>
-                <td className="py-3 pr-4 font-mono text-xs">{row.passes}</td>
-                <td className="py-3 pr-4 font-mono text-xs">{row.fails}</td>
-                <td className="py-3 pr-4 font-mono text-xs">{row.errors}</td>
-                <td className="py-3 pr-4 font-mono text-xs">{row.not_scored}</td>
-                <td className="py-3 pr-4 font-mono text-xs">{mean === null ? "not stored" : mean}</td>
-                <td className="py-3 font-mono text-xs">{row.scores.map(scoreText).join(", ")}</td>
+                <td className="py-3 pr-4 text-sm font-medium">{row.name}</td>
+                <td className={numericCell}>{row.threshold}</td>
+                <td className={numericCell}>{row.passes}</td>
+                <td className={numericCell}>{row.fails}</td>
+                <td className={numericCell}>{row.errors}</td>
+                <td className={numericCell}>{row.not_scored}</td>
+                <td className="py-3 pr-4 text-right font-mono text-sm font-medium tabular-nums">{mean === null ? "not stored" : mean}</td>
+                <td className="py-3 text-left font-mono text-xs tabular-nums">{row.scores.map(scoreText).join(", ")}</td>
               </tr>
             )
           })}
         </tbody>
-      </table>
-      </div>
+      </DataTable>
     </div>
   )
 }

@@ -4,8 +4,8 @@ import { PRIMARY_NAV } from "@/navigation"
 function InstrumentFrame({ children }) {
   return (
     <div className="min-h-screen">
-      <header className="border-b border-line bg-paper/90">
-        <div className="mx-auto flex max-w-5xl flex-col gap-6 px-5 py-7 sm:px-8 lg:flex-row lg:items-end lg:justify-between">
+      <header className="border-b border-line bg-gradient-to-b from-paper/80 to-paper-deep/90">
+        <div className="mx-auto flex max-w-6xl flex-col gap-6 px-5 py-7 sm:px-8 lg:flex-row lg:items-end lg:justify-between">
           <div>
             <p className="font-mono text-[11px] tracking-[0.22em] text-cobalt">
               AgentEval
@@ -32,10 +32,10 @@ function InstrumentFrame({ children }) {
           </nav>
         </div>
       </header>
-      <main className="mx-auto max-w-5xl px-5 py-10 sm:px-8">{children}</main>
+      <main className="mx-auto max-w-6xl px-5 py-10 sm:px-8">{children}</main>
       <footer className="border-t border-line">
-        <p className="mx-auto max-w-5xl px-5 py-4 font-mono text-[11px] tracking-[0.08em] text-ink/70 sm:px-8">
-          Local read-only register · evaluation_runs · stage 1 and stage 2 stay separate
+        <p className="mx-auto max-w-6xl px-5 py-4 font-mono text-[11px] tracking-[0.08em] text-ink/70 sm:px-8">
+          AgentEval · Making agent reliability measurable.
         </p>
       </footer>
     </div>

@@ -1,14 +1,32 @@
 import { useOutletContext } from "react-router-dom"
 import { AggregateTable } from "@/components/metrics/AggregateTable"
+import { DataTable, DataTableColumn, DataTableHead } from "@/components/ui/DataTable"
 import { FieldList, SectionTitle, Stored } from "@/components/ui/Record"
 import { StatusMark } from "@/components/ui/StatusMark"
-import { caseCounts } from "@/domain/readings"
+import { caseCounts, reportTableRows } from "@/domain/readings"
 
 function RunSummary() {
   const { run } = useOutletContext()
   const counts = caseCounts(run)
   return (
-    <div className="space-y-14">
+    <div className="min-w-0 space-y-12">
+      <section>
+        <SectionTitle kicker="Cases" title="Case status counts" text="Counts of the case_status values stored on this run." />
+        <div className="grid grid-cols-2 gap-px bg-line sm:grid-cols-3 lg:grid-cols-5 [&>*:last-child]:col-span-2 sm:[&>*:last-child]:col-span-2 lg:[&>*:last-child]:col-span-1">
+          {Object.entries(counts).map(([status, count]) => (
+            <div key={status} className="bg-paper px-3 py-4">
+              <StatusMark status={status} />
+              <p className="mt-2 font-serif text-3xl tabular-nums">{count}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <section>
+        <SectionTitle kicker="Metrics" title="Metric aggregates" text="Each metric appears once. The counts and mean are the stored aggregate for that metric." />
+        <AggregateTable title="Metric aggregates" rows={reportTableRows(run)} empty="This run has no metric aggregate rows." />
+      </section>
+
       <section>
         <SectionTitle
           kicker="Provenance"
@@ -61,7 +79,7 @@ function RunSummary() {
 
       <section>
         <SectionTitle kicker="Models" title="Agent, formatter, and judge" />
-        <div className="grid gap-8 lg:grid-cols-3">
+        <div className="grid gap-6 lg:grid-cols-3">
           <ModelBlock title="Agent" record={run.agent} extra={[["Temperature", run.agent.temperature]]} />
           <ModelBlock
             title="Answer formatter"
@@ -91,32 +109,28 @@ function RunSummary() {
             ["Inspect after run", run.configuration.inspect_after_run],
           ].map(([label, value]) => ({ label, value: <Stored value={value} /> }))}
         />
-        <div className="mt-4 overflow-x-auto border-t border-line">
-          <table className="w-full min-w-[36rem] border-collapse text-left">
-            <thead>
-              <tr className="font-mono text-[11px] tracking-[0.14em] text-ink/60 uppercase">
-                <th className="py-3 pr-4 font-medium">Metric</th>
-                <th className="py-3 pr-4 font-medium">Threshold</th>
-                <th className="py-3 pr-4 font-medium">Evaluation params</th>
-                <th className="py-3 font-medium">Evaluation steps</th>
+        <DataTable label="Configured metrics" minWidth="36rem" className="mt-6">
+          <DataTableHead>
+            <DataTableColumn>Metric</DataTableColumn>
+            <DataTableColumn align="right">Threshold</DataTableColumn>
+            <DataTableColumn>Evaluation params</DataTableColumn>
+            <DataTableColumn flush>Evaluation steps</DataTableColumn>
+          </DataTableHead>
+          <tbody>
+            {run.configuration.metrics.map((metric) => (
+              <tr key={metric.name} className="border-t border-line align-top">
+                <td className="py-3 pr-4 text-sm">{metric.name}</td>
+                <td className="py-3 pr-4 text-right font-mono text-xs tabular-nums">{metric.threshold}</td>
+                <td className="py-3 pr-4">
+                  {Object.hasOwn(metric, "evaluation_params") ? <Stored value={metric.evaluation_params} /> : <span className="font-mono text-xs text-ink/50">omitted</span>}
+                </td>
+                <td className="py-3">
+                  {Object.hasOwn(metric, "evaluation_steps") ? <Stored value={metric.evaluation_steps} /> : <span className="font-mono text-xs text-ink/50">omitted</span>}
+                </td>
               </tr>
-            </thead>
-            <tbody>
-              {run.configuration.metrics.map((metric) => (
-                <tr key={metric.name} className="border-t border-line align-top">
-                  <td className="py-3 pr-4 text-sm">{metric.name}</td>
-                  <td className="py-3 pr-4 font-mono text-xs">{metric.threshold}</td>
-                  <td className="py-3 pr-4">
-                    {Object.hasOwn(metric, "evaluation_params") ? <Stored value={metric.evaluation_params} /> : <span className="font-mono text-xs text-ink/50">omitted</span>}
-                  </td>
-                  <td className="py-3">
-                    {Object.hasOwn(metric, "evaluation_steps") ? <Stored value={metric.evaluation_steps} /> : <span className="font-mono text-xs text-ink/50">omitted</span>}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+            ))}
+          </tbody>
+        </DataTable>
       </section>
 
       <section>
@@ -133,7 +147,7 @@ function RunSummary() {
       </section>
 
       <section>
-        <SectionTitle kicker="Stage 1" title="Trace attachment" />
+        <SectionTitle kicker="Attachment" title="Trace attachment" />
         <FieldList
           items={[
             ["Status", run.stage1.status],
@@ -144,35 +158,14 @@ function RunSummary() {
           ].map(([label, value]) => ({ label, value: <Stored value={value} /> }))}
         />
       </section>
-
-      <section>
-        <SectionTitle kicker="Cases" title="Case status counts" text="Counts of the case_status values stored on this run." />
-        <div className="grid grid-cols-2 gap-px bg-line sm:grid-cols-5">
-          {Object.entries(counts).map(([status, count]) => (
-            <div key={status} className="bg-paper px-3 py-4">
-              <StatusMark status={status} />
-              <p className="mt-2 font-serif text-3xl">{count}</p>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      <section>
-        <SectionTitle kicker="Stage 1" title="Stage 1 aggregates" />
-        <AggregateTable title="Stage 1 aggregates" rows={run.aggregates.stage1} empty="This run has no stage 1 aggregate rows." />
-      </section>
-      <section>
-        <SectionTitle kicker="Stage 2" title="Stage 2 aggregates" />
-        <AggregateTable title="Stage 2 aggregates" rows={run.aggregates.stage2} empty="This run has no stage 2 aggregate rows." />
-      </section>
     </div>
   )
 }
 
 function ModelBlock({ title, record, extra }) {
   return (
-    <div>
-      <h3 className="font-serif text-2xl">{title}</h3>
+    <div className="min-w-0">
+      <h3 className="font-serif text-xl leading-tight font-medium">{title}</h3>
       <FieldList
         items={[
           ["Provider", record.provider],

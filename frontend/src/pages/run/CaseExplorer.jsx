@@ -1,8 +1,9 @@
-import { Link, useOutletContext, useParams } from "react-router-dom"
+import { Link, useNavigate, useOutletContext, useParams } from "react-router-dom"
 import { CaseIndex } from "@/components/run/CaseIndex"
+import { DataTable, DataTableColumn, DataTableHead } from "@/components/ui/DataTable"
 import { SectionTitle, Stored } from "@/components/ui/Record"
 import { StatusMark } from "@/components/ui/StatusMark"
-import { answerReading, caseMetric, evidenceState, STAGE1_METRICS, STAGE2_METRICS } from "@/domain/readings"
+import { answerReading, caseVerdicts, evidenceState, metricCaseLabel } from "@/domain/readings"
 
 const answerNote = {
   stored: "The answer text below is the stored answer.",
@@ -22,15 +23,20 @@ function CaseExplorer() {
   const selected = run.cases.find((item) => String(item.ordinal) === ordinal) ?? null
 
   return (
-    <div className="grid gap-10 lg:grid-cols-[16rem_minmax(0,1fr)]">
-      <CaseIndex runId={run.run_id} cases={run.cases} base="cases" active={ordinal} />
-      <div>
+    <div className="grid min-w-0 gap-12 lg:grid-cols-[16rem_minmax(0,1fr)]">
+      <div className="min-w-0 lg:hidden">
+        <CaseSelect runId={run.run_id} cases={run.cases} ordinal={ordinal} />
+      </div>
+      <div className="hidden min-w-0 lg:block">
+        <CaseIndex runId={run.run_id} cases={run.cases} base="cases" active={ordinal} />
+      </div>
+      <div className="min-w-0">
         {ordinal === undefined ? (
           <p className="border-l-2 border-line pl-4 text-sm leading-relaxed">
             Select a case. The list is the stored case order, and an ordinal that is not in the run is not filled in.
           </p>
         ) : null}
-        {selected ? <CaseDetail runId={run.run_id} caseRecord={selected} /> : null}
+        {selected ? <CaseDetail run={run} runId={run.run_id} caseRecord={selected} /> : null}
         {ordinal !== undefined && !selected ? (
           <p className="border-l-2 border-vermilion pl-4 text-sm">
             Case ordinal {ordinal} is not in this run.
@@ -41,50 +47,80 @@ function CaseExplorer() {
   )
 }
 
-function CaseDetail({ runId, caseRecord }) {
+function CaseSelect({ runId, cases, ordinal }) {
+  const navigate = useNavigate()
+  const known = cases.some((item) => String(item.ordinal) === ordinal)
+  return (
+    <label className="block min-w-0 border-t border-line pt-4">
+      <span className="font-mono text-[11px] tracking-[0.14em] text-ink/75 uppercase">Case</span>
+      <select
+        className="mt-2 w-full min-w-0 rounded-instrument border border-line bg-paper px-3 py-2 font-mono text-xs"
+        aria-label="Case ordinal"
+        value={known ? ordinal : ""}
+        onChange={(event) => {
+          const next = event.target.value
+          const target = next === "" ? `/runs/${encodeURIComponent(runId)}/cases` : `/runs/${encodeURIComponent(runId)}/cases/${next}`
+          navigate(target)
+        }}
+      >
+        <option value="">Select a case</option>
+        {cases.map((item) => (
+          <option key={item.ordinal} value={String(item.ordinal)}>
+            {item.ordinal} · {item.case_status} · {item.record_id === null || item.record_id === undefined ? "record id null" : item.record_id}
+          </option>
+        ))}
+      </select>
+    </label>
+  )
+}
+
+function CaseDetail({ run, runId, caseRecord }) {
   const answer = answerReading(caseRecord)
   const evidence = evidenceState(caseRecord.tool_evidence)
+  const verdicts = caseVerdicts(run, caseRecord.ordinal)
   return (
-    <div className="space-y-10">
+    <div className="min-w-0 space-y-12">
       <header>
         <p className="font-mono text-[11px] tracking-[0.18em] text-sage uppercase">Case {caseRecord.ordinal}</p>
-        <div className="mt-3 flex flex-wrap items-end justify-between gap-3">
-          <h3 className="font-serif text-3xl font-medium">Case record</h3>
+        <div className="mt-4 flex flex-wrap items-end justify-between gap-4">
+          <h3 className="font-serif text-3xl leading-tight font-medium">Case record</h3>
           <StatusMark status={caseRecord.case_status} />
         </div>
-        <p className="mt-3 font-mono text-xs">
+        <p className="mt-4 max-w-2xl font-mono text-xs break-all">
           record id <Stored value={caseRecord.record_id} />
         </p>
       </header>
+
+      <MetricList verdicts={verdicts} />
 
       <Block title="User input" text={caseRecord.input} />
       <Block title="Expected output" text={caseRecord.expected_output} />
 
       <section>
-        <h3 className="font-serif text-2xl">Actual answer</h3>
-        <p className="mt-2 text-sm text-ink/70">{answerNote[answer]}</p>
-        <div className="mt-3"><Stored value={caseRecord.answer} /></div>
+        <h3 className="font-serif text-xl leading-tight font-medium">Actual answer</h3>
+        <p className="mt-4 max-w-2xl text-sm leading-relaxed text-ink/80">{answerNote[answer]}</p>
+        <div className="mt-4 max-w-2xl break-words"><Stored value={caseRecord.answer} /></div>
       </section>
 
       <section>
-        <h3 className="font-serif text-2xl">Expected tools</h3>
+        <h3 className="font-serif text-xl leading-tight font-medium">Expected tools</h3>
         <ToolList tools={caseRecord.expected_tools} empty="expected_tools is empty." />
       </section>
 
       <section>
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <h3 className="font-serif text-2xl">Tool evidence</h3>
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <h3 className="font-serif text-xl leading-tight font-medium">Tool evidence</h3>
           <Link to={`/runs/${encodeURIComponent(runId)}/traces/${caseRecord.ordinal}`} className="font-mono text-[11px] tracking-[0.14em] text-cobalt uppercase">
             Open the trace
           </Link>
         </div>
-        <p className="mt-2 text-sm text-ink/70">{evidenceNote[evidence]}</p>
+        <p className="mt-4 max-w-2xl text-sm leading-relaxed text-ink/80">{evidenceNote[evidence]}</p>
         {evidence === "stored" ? <EvidenceTable evidence={caseRecord.tool_evidence} /> : null}
       </section>
 
       <section>
-        <h3 className="font-serif text-2xl">Case error</h3>
-        <div className="mt-3">
+        <h3 className="font-serif text-xl leading-tight font-medium">Case error</h3>
+        <div className="mt-4 max-w-2xl break-words">
           {caseRecord.error === null ? (
             <p className="text-sm">error is null.</p>
           ) : (
@@ -93,25 +129,13 @@ function CaseDetail({ runId, caseRecord }) {
         </div>
       </section>
 
-      <MetricList title="Stage 1 metrics" names={STAGE1_METRICS} caseRecord={caseRecord} field="stage1_metrics" />
-      <MetricList title="Stage 2 metrics" names={STAGE2_METRICS} caseRecord={caseRecord} field="stage2_metrics" />
-
       <section>
         <SectionTitle kicker="Identity" title="Thread" />
-        <p className="text-sm">thread id <Stored value={caseRecord.thread_id} /></p>
-        <p className="mt-2 text-sm">conversation <Stored value={caseRecord.conversation} /></p>
+        <p className="max-w-2xl text-sm break-all">thread id <Stored value={caseRecord.thread_id} /></p>
+        <p className="mt-4 max-w-2xl text-sm break-words">conversation <Stored value={caseRecord.conversation} /></p>
       </section>
     </div>
   )
-}
-
-function metricStateLabel(state) {
-  if (state === "not_scored") return "not scored"
-  if (state === "missing") return "score missing"
-  if (state === "metric_error") return "metric error"
-  if (state === "scored_pass") return "success true"
-  if (state === "scored_fail") return "success false"
-  return "score stored"
 }
 
 function VerdictCell({ reading, field }) {
@@ -122,20 +146,20 @@ function VerdictCell({ reading, field }) {
 function Block({ title, text }) {
   return (
     <section>
-      <h3 className="font-serif text-2xl">{title}</h3>
-      <p className="mt-3 whitespace-pre-wrap text-sm leading-relaxed">{text}</p>
+      <h3 className="font-serif text-xl leading-tight font-medium">{title}</h3>
+      <p className="mt-4 max-w-2xl whitespace-pre-wrap break-words text-sm leading-relaxed">{text}</p>
     </section>
   )
 }
 
 function ToolList({ tools, empty }) {
-  if (!tools || tools.length === 0) return <p className="mt-3 text-sm">{empty}</p>
+  if (!tools || tools.length === 0) return <p className="mt-4 text-sm">{empty}</p>
   return (
-    <ol className="mt-3 border-t border-line">
+    <ol className="mt-4 border-t border-line">
       {tools.map((tool, index) => (
         <li key={`${tool.name}-${index}`} className="border-b border-line py-3">
           <p className="text-sm">{tool.name}</p>
-          <div className="mt-2"><Stored value={tool.arguments} /></div>
+          <div className="mt-2 min-w-0 break-words"><Stored value={tool.arguments} /></div>
         </li>
       ))}
     </ol>
@@ -150,64 +174,53 @@ function truncationMark(item) {
 
 function EvidenceTable({ evidence }) {
   return (
-    <div className="mt-4 overflow-x-auto border-t border-line" tabIndex={0} aria-label="Tool evidence">
-      <table className="w-full min-w-[40rem] border-collapse text-left">
-        <thead>
-          <tr className="font-mono text-[11px] tracking-[0.14em] text-ink/60 uppercase">
-            <th scope="col" className="py-3 pr-4 font-medium">Order</th>
-            <th scope="col" className="py-3 pr-4 font-medium">Name</th>
-            <th scope="col" className="py-3 pr-4 font-medium">Outcome</th>
-            <th scope="col" className="py-3 pr-4 font-medium">Matched</th>
-            <th scope="col" className="py-3 font-medium">Truncated</th>
+    <DataTable label="Tool evidence" minWidth="40rem" className="mt-6">
+      <DataTableHead>
+        <DataTableColumn align="right">Order</DataTableColumn>
+        <DataTableColumn>Name</DataTableColumn>
+        <DataTableColumn>Outcome</DataTableColumn>
+        <DataTableColumn>Matched</DataTableColumn>
+        <DataTableColumn flush>Truncated</DataTableColumn>
+      </DataTableHead>
+      <tbody>
+        {evidence.map((item, index) => (
+          <tr key={`${item.order}-${index}`} className="border-t border-line">
+            <td className="py-3 pr-4 text-right font-mono text-xs tabular-nums">{item.order}</td>
+            <td className="py-3 pr-4 text-sm break-words">{item.name === null ? "null" : item.name}</td>
+            <td className="py-3 pr-4 font-mono text-[11px] tracking-[0.14em] uppercase">{item.outcome}</td>
+            <td className="py-3 pr-4"><Stored value={item.matched} /></td>
+            <td className="py-3 font-mono text-xs">{truncationMark(item)}</td>
           </tr>
-        </thead>
-        <tbody>
-          {evidence.map((item, index) => (
-            <tr key={`${item.order}-${index}`} className="border-t border-line">
-              <td className="py-3 pr-4 font-mono text-xs">{item.order}</td>
-              <td className="py-3 pr-4 text-sm break-words">{item.name === null ? "null" : item.name}</td>
-              <td className="py-3 pr-4 font-mono text-[11px] tracking-[0.14em] uppercase">{item.outcome}</td>
-              <td className="py-3 pr-4"><Stored value={item.matched} /></td>
-              <td className="py-3 font-mono text-xs">{truncationMark(item)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+        ))}
+      </tbody>
+    </DataTable>
   )
 }
 
-function MetricList({ title, names, caseRecord, field }) {
+function MetricList({ verdicts }) {
   return (
-    <section>
-      <h3 className="font-serif text-2xl">{title}</h3>
-      <div className="mt-3 overflow-x-auto border-t border-line">
-        <table className="w-full min-w-[44rem] border-collapse text-left">
-          <thead>
-            <tr className="font-mono text-[11px] tracking-[0.14em] text-ink/60 uppercase">
-              <th className="py-3 pr-4 font-medium">Metric</th>
-              <th className="py-3 pr-4 font-medium">State</th>
-              <th className="py-3 pr-4 font-medium">Score</th>
-              <th className="py-3 pr-4 font-medium">Success</th>
-              <th className="py-3 font-medium">Error</th>
+    <section className="min-w-0">
+      <h3 className="font-serif text-xl leading-tight font-medium">Metrics</h3>
+      <DataTable label="Case metrics" minWidth="44rem" className="mt-4">
+        <DataTableHead>
+          <DataTableColumn>Metric</DataTableColumn>
+          <DataTableColumn>State</DataTableColumn>
+          <DataTableColumn align="right">Score</DataTableColumn>
+          <DataTableColumn>Success</DataTableColumn>
+          <DataTableColumn flush>Error</DataTableColumn>
+        </DataTableHead>
+        <tbody>
+          {verdicts.map((reading) => (
+            <tr key={reading.name} className="border-t border-line align-top">
+              <td className="py-3 pr-4 text-sm">{reading.name}</td>
+              <td className="py-3 pr-4 text-sm">{metricCaseLabel(reading, reading.slot)}</td>
+              <td className="py-3 pr-4 text-right"><VerdictCell reading={reading} field="score" /></td>
+              <td className="py-3 pr-4"><VerdictCell reading={reading} field="success" /></td>
+              <td className="py-3"><VerdictCell reading={reading} field="error" /></td>
             </tr>
-          </thead>
-          <tbody>
-            {names.map((name) => {
-              const reading = caseMetric(caseRecord, name, field)
-              return (
-                <tr key={name} className="border-t border-line align-top">
-                  <td className="py-3 pr-4 text-sm">{name}</td>
-                  <td className="py-3 pr-4 text-sm">{metricStateLabel(reading.state)}</td>
-                  <td className="py-3 pr-4"><VerdictCell reading={reading} field="score" /></td>
-                  <td className="py-3 pr-4"><VerdictCell reading={reading} field="success" /></td>
-                  <td className="py-3"><VerdictCell reading={reading} field="error" /></td>
-                </tr>
-              )
-            })}
-          </tbody>
-        </table>
-      </div>
+          ))}
+        </tbody>
+      </DataTable>
     </section>
   )
 }

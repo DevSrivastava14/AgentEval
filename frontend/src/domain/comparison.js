@@ -28,13 +28,15 @@
  * definition_changed. Its metric transitions and score movement stay empty.
  * The stored metric evidence is still returned.
  *
- * Classification reuses caseMetric() from readings.js. Stage 1 and Stage 2
- * stay in separate arrays and are never averaged. score_movement is the
- * candidate score minus the baseline score, and only when both are finite.
- * That number is not an improvement or a regression. Null stays null.
- * A case missing from either run is coverage, never a regression. A paired
- * case whose status is not_run is insufficient evidence, not a missing case.
- * Stored success is never recomputed against the other run's threshold.
+ * Classification uses the verdict metricReport() selects for each run.
+ * The seven metrics stay in one list and the two stored copies are never
+ * averaged. score_movement is the candidate score minus the baseline score,
+ * and only when both are finite. That number is not an improvement or a
+ * regression. Null stays null. A case missing from either run is coverage,
+ * never a regression. A paired case whose status is not_run is insufficient
+ * evidence, not a missing case. Stored success is never recomputed against
+ * the other run's threshold. A remaining_only run leaves its four trace
+ * metrics not run, including when Stage 2 still holds a copy.
  *
  * Return value
  * {
@@ -48,8 +50,7 @@
  *     paired, baseline_only, candidate_only, definition_changes,
  *     insufficient_execution, baseline_case_count, candidate_case_count, note
  *   },
- *   stage1: MetricComparison[],
- *   stage2: MetricComparison[],
+ *   metrics: MetricComparison[],
  *   cases: CaseComparison[]
  * }
  *
@@ -63,10 +64,10 @@
  * CaseComparison.relationship is "paired", "baseline_only", or
  * "candidate_only". Unpaired cases use classification
  * "coverage_difference" and do not contribute metric rows. Paired cases
- * leave classification null and report each metric on stage1 and stage2.
+ * leave classification null and report each of the seven metrics once.
  */
 
-import { STAGE1_METRICS, STAGE2_METRICS, caseMetricForStage } from "./readings.js"
+import { STAGE1_METRICS, STAGE2_METRICS, metricReport } from "./readings.js"
 
 export const ORIGINAL_SEVEN_DATASET_ID = "original-seven-goldens"
 
@@ -368,13 +369,24 @@ function emptyTransitions() {
   }
 }
 
-function classifyPair(baselineCase, candidateCase, name, field, options) {
-  const baselineReading = options.ignoreBaseline
-    ? { state: "not_scored", metric: null }
-    : caseMetricForStage(baselineCase, name, field)
-  const candidateReading = options.ignoreCandidate
-    ? { state: "not_scored", metric: null }
-    : caseMetricForStage(candidateCase, name, field)
+const ABSENT_READING = { state: "not_scored", metric: null }
+
+function reportIndex(run) {
+  const report = metricReport(run)
+  const byCase = new Map()
+  casesOf(run).forEach((caseRecord, index) => {
+    const byName = new Map()
+    for (const row of report) byName.set(row.name, row.cases[index] ?? ABSENT_READING)
+    byCase.set(caseRecord, byName)
+  })
+  return { report, byCase }
+}
+
+function readingFor(index, caseRecord, name) {
+  return index.byCase.get(caseRecord)?.get(name) ?? ABSENT_READING
+}
+
+function classifyPair(baselineCase, candidateCase, name, baselineReading, candidateReading, options) {
   const baseline = evidenceOf(baselineReading)
   const candidate = evidenceOf(candidateReading)
   const changedFields = Array.isArray(options.changedFields) ? options.changedFields : []
@@ -415,37 +427,42 @@ function classifyPair(baselineCase, candidateCase, name, field, options) {
   }
 }
 
-function sideHasMetric(run, field, name) {
-  return casesOf(run).some((item) => caseMetricForStage(item, name, field).metric)
+function sideNotRun(index, name) {
+  const row = index.report.find((item) => item.name === name)
+  if (!row) return true
+  return !row.cases.some((item) => item.metric)
 }
 
-function storedThreshold(caseRecord, name, field) {
+function storedThreshold(caseRecord, reading) {
   if (caseRecord?.case_status === "not_run") return null
-  const reading = caseMetricForStage(caseRecord, name, field)
-  if (!reading.metric || reading.state === "not_scored") return null
+  if (!reading?.metric || reading.state === "not_scored") return null
   return finiteOrNull(reading.metric.threshold)
 }
 
-function storedThresholdChanged(pairs, field, name) {
+function storedThresholdChanged(pairs, name, leftIndex, rightIndex) {
   return pairs.some((pair) => {
-    const left = storedThreshold(pair.baseline, name, field)
-    const right = storedThreshold(pair.candidate, name, field)
+    const left = storedThreshold(pair.baseline, readingFor(leftIndex, pair.baseline, name))
+    const right = storedThreshold(pair.candidate, readingFor(rightIndex, pair.candidate, name))
     return left !== null && right !== null && left !== right
   })
 }
 
-function buildStage(names, field, baseline, candidate, pairs) {
-  const ignoreBaseline = field === "stage1_metrics" && baseline?.runner?.remaining_only === true
-  const ignoreCandidate = field === "stage1_metrics" && candidate?.runner?.remaining_only === true
+function buildMetrics(baseline, candidate, pairs) {
+  const left = reportIndex(baseline)
+  const right = reportIndex(candidate)
   const leftThresholds = thresholdMap(baseline)
   const rightThresholds = thresholdMap(candidate)
-  return names.map((name) => {
+  return left.report.map((section) => {
+    const name = section.name
     const cases = pairs.map((pair) => {
-      const row = classifyPair(pair.baseline, pair.candidate, name, field, {
-        ignoreBaseline,
-        ignoreCandidate,
-        changedFields: changedDefinitionFields(pair.baseline, pair.candidate),
-      })
+      const row = classifyPair(
+        pair.baseline,
+        pair.candidate,
+        name,
+        readingFor(left, pair.baseline, name),
+        readingFor(right, pair.candidate, name),
+        { changedFields: changedDefinitionFields(pair.baseline, pair.candidate) },
+      )
       return {
         key: pair.key,
         baseline_ordinal: Number.isInteger(pair.baseline?.ordinal) ? pair.baseline.ordinal : null,
@@ -462,13 +479,13 @@ function buildStage(names, field, baseline, candidate, pairs) {
     const candidateConfigurationThreshold = rightThresholds.has(name) ? rightThresholds.get(name) : null
     return {
       name,
-      baseline_not_run: ignoreBaseline || !sideHasMetric(baseline, field, name),
-      candidate_not_run: ignoreCandidate || !sideHasMetric(candidate, field, name),
+      baseline_not_run: sideNotRun(left, name),
+      candidate_not_run: sideNotRun(right, name),
       baseline_configuration_threshold: baselineConfigurationThreshold,
       candidate_configuration_threshold: candidateConfigurationThreshold,
       threshold_changed:
         baselineConfigurationThreshold !== candidateConfigurationThreshold ||
-        storedThresholdChanged(pairs, field, name),
+        storedThresholdChanged(pairs, name, left, right),
       transitions,
       cases,
     }
@@ -527,7 +544,7 @@ function partialReasons(execution, datasetDiffs, pairing) {
   return reasons
 }
 
-function caseComparison(pair, stage1, stage2, index) {
+function caseComparison(pair, metrics, index) {
   const notRun = pair.baseline?.case_status === "not_run" || pair.candidate?.case_status === "not_run"
   const changedFields = changedDefinitionFields(pair.baseline, pair.candidate)
   return {
@@ -539,8 +556,7 @@ function caseComparison(pair, stage1, stage2, index) {
     insufficient_execution: notRun,
     baseline: definitionSnapshot(pair.baseline),
     candidate: definitionSnapshot(pair.candidate),
-    stage1: stage1.map((metric) => metric.cases[index]),
-    stage2: stage2.map((metric) => metric.cases[index]),
+    metrics: metrics.map((metric) => metric.cases[index]),
   }
 }
 
@@ -553,8 +569,7 @@ function coverageCase(side, caseRecord) {
     insufficient_execution: false,
     baseline: side === "baseline" ? caseRef(caseRecord) : null,
     candidate: side === "candidate" ? caseRef(caseRecord) : null,
-    stage1: [],
-    stage2: [],
+    metrics: [],
   }
 }
 
@@ -584,10 +599,9 @@ export function compareRuns(baseline, candidate) {
     : pairCases(baseline, candidate)
   const execution = executionDifferences(baseline, candidate)
   const reasons = incompatible ? blocking : partialReasons(execution, differences, pairing)
-  const stage1 = buildStage(STAGE1_METRICS, "stage1_metrics", baseline, candidate, pairing.paired)
-  const stage2 = buildStage(STAGE2_METRICS, "stage2_metrics", baseline, candidate, pairing.paired)
+  const metrics = buildMetrics(baseline, candidate, pairing.paired)
   const cases = [
-    ...pairing.paired.map((pair, index) => caseComparison(pair, stage1, stage2, index)),
+    ...pairing.paired.map((pair, index) => caseComparison(pair, metrics, index)),
     ...pairing.baselineOnly.map((item) => coverageCase("baseline", item)),
     ...pairing.candidateOnly.map((item) => coverageCase("candidate", item)),
   ]
@@ -638,8 +652,7 @@ export function compareRuns(baseline, candidate) {
       candidate_case_count: candidateCount,
       note: coverageNote(incompatible, baselineCount, candidateCount, pairing.paired, pairing.baselineOnly, pairing.candidateOnly),
     },
-    stage1,
-    stage2,
+    metrics,
     cases,
   }
 }

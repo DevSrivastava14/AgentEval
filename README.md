@@ -52,29 +52,19 @@ A finished run is also different from a passed case. The Full run below complete
 
 ```mermaid
 flowchart TD
-  dataset["Dataset v1 and profiles"]
-  runner["evaluations/eval_all.py"]
-  agent["LangGraph refund agent"]
-  groq["Groq: openai/gpt-oss-120b"]
-  tools["Purchase history, date, calculator, ticket"]
-  deepeval["DeepEval evaluate, one pass"]
-  nemotron["NVIDIA Nemotron judge"]
-  toolscore["Tool Correctness overlap"]
-  store["evaluation_runs JSON"]
-  api["FastAPI read-only API"]
-  ui["React Observatory"]
-
-  dataset --> runner
-  runner --> agent
-  agent --> groq
-  agent --> tools
-  runner --> deepeval
-  deepeval --> nemotron
-  deepeval --> toolscore
-  deepeval --> store
-  store --> api
-  api --> ui
+  dataset["Dataset v1 profiles"] --> runner["evaluations/eval_all.py"]
+  runner --> agent["LangGraph refund agent"]
+  agent --> groq["Groq: openai/gpt-oss-120b"]
+  agent --> tools["Purchase history, date, calculator, ticket"]
+  runner --> deepeval["DeepEval evaluate, one pass"]
+  deepeval --> nemotron["NVIDIA Nemotron, six judged metrics"]
+  deepeval --> overlap["Tool Correctness, no judge call"]
+  runner --> store["evaluation_runs JSON"]
+  store --> api["FastAPI, GET only"]
+  api --> ui["React Observatory"]
 ```
+
+The runner calls the agent, then calls `evaluate()` once. DeepEval returns the verdicts. The runner copies the four trace verdicts into Stage 1 when that evidence is complete, validates the document, and writes it. DeepEval does not write the file. The API and the Observatory only read the store.
 
 The agent is built with `create_agent` in `agent/agent.py`. Its chat model is `ChatGroq` in `agent/models.py`. The agent temperature is configured as `0`. ChatGroq normalizes that configured `0` to `1e-8` on the provider request, and the runner stores the configured value as `0`. After the tool loop, a second Groq call formats the answer as JSON. The judge is `evaluations/model.py`: an OpenAI-compatible client at `https://integrate.api.nvidia.com/v1`, model `nvidia/nemotron-3-ultra-550b-a55b`, temperature 0. `langchain-nvidia-ai-endpoints` is installed with the project and is not the client this judge uses.
 
@@ -134,6 +124,7 @@ evaluations/            Dataset v1, profiles, runner, metrics, run store, and te
 evaluations/datasets/   agenteval_dataset_v1.json
 backend/                FastAPI Observatory API and API tests
 frontend/               React Observatory
+portfolio/screenshots/  Local captures of the Full run in the Observatory
 ```
 
 There is no `docs/` directory. Methodology notes remain at the repository root (`DAY2_METRIC_REFERENCE.md` through `DAY7_TOOL_EVALUATION.md`, `AGENTEVAL_PROGRESS.md`, and `AGENTEVALS_PROJECT_DETAILS.md`). `src/refund_system_evaluation_project/` is the package entry named in `pyproject.toml`. It is not the agent and not the evaluator.
@@ -212,6 +203,22 @@ The six errors are empty responses after two attempts:
 
 The same six verdicts are copied into Stage 1. These figures describe this run of this agent, dataset, and judge. They are not a general comparison of models and they are not a reliability guarantee.
 
+## Observatory views
+
+These pictures were captured from the local Observatory while it was reading Full run `199f97a6-18d5-4bfe-8c1e-79c28e23362a`. The run JSON is gitignored, so a fresh clone does not open this run until an evaluation is written locally. The pictures are a record of that saved file. They are not a deployed service.
+
+The aggregate `fails` column counts every verdict with `success: false`, including evaluation errors. The scored-failures column in the table above subtracts those errors.
+
+![Overview of the local register, with the Full run as the latest saved run.](portfolio/screenshots/overview.png)
+
+![Run summary for the Full run, including case status counts and the seven stored aggregates.](portfolio/screenshots/run-summary.png)
+
+![Metrics page for the Full run. The derived mean is the stored float.](portfolio/screenshots/metrics.png)
+
+![Failure analysis for the Full run. An empty tool list stays separate from the six judge errors, and those errors stay separate from numeric failures.](portfolio/screenshots/failures.png)
+
+![Trace for case 10, record d6-07, with the stored tool calls and match flags.](portfolio/screenshots/trace.png)
+
 ## Reproducibility and tests
 
 The dataset file, the profile id lists, and the metric constructors are in Git. A dataset v1 run records the dataset version and uses the reference date 2026-11-04. Saved run JSON stays local, so a fresh clone reproduces the runner and the tests, not the Full run file itself.
@@ -263,6 +270,14 @@ Tool Correctness and the formatted answer do not receive tool outputs. Argument 
 
 Five refund-policy questions remain open in the engineering notes, including mixed-item explanations and whether a missing username must precede every tool call. `AGENTEVAL_PROGRESS.md` is the record of those decisions.
 
-## What comes next
+## Portfolio walkthrough
 
-The evaluation checkpoint is the Full run above. Later presentation work can add screenshots and a tighter public guide. That work is not in this tree yet, and this README does not describe it as shipped.
+This is a four-minute reading of the saved Full run. It does not start an evaluation.
+
+1. **Problem.** A refund answer can sound right and still come from the wrong tool, the wrong arguments, or a ticket the catalog does not allow. The judge can also fail to return a score. AgentEval keeps those outcomes in one saved run.
+2. **Architecture.** Follow the diagram above. A dataset profile selects the cases. The LangGraph agent calls Groq and the four refund tools. One DeepEval pass scores the run. Nemotron judges six metrics. Tool Correctness does not call the judge. The runner writes the validated JSON. The Observatory only reads it.
+3. **Saved run.** Open the Full run summary, `199f97a6-18d5-4bfe-8c1e-79c28e23362a`. All 26 cases have status `completed`. That status means the run finished. It does not mean the agent passed. One case, `legacy-03`, passed all seven metrics.
+4. **Metrics.** The seven rows appear once. Task Completion's stored mean is high and Plan Quality's is not. A high score on one metric does not imply a high score on the others. The long decimal is the stored float. A null score is not a zero, and the `fails` count includes the evaluation errors.
+5. **Failures.** The failure page quotes stored fields. Case 20 has an empty tool list. Six metric errors name an empty Nemotron response and show `score null`. Numeric failures are a separate group. The page does not choose a root cause beyond the stored field.
+6. **Trace.** Open case 10, record `d6-07`. The stored calls are purchase history, today's date, the refund calculator, and the ticket, with the saved match flags. Three of the six judge errors belong to this case. The trace still shows the calls that were stored.
+7. **Limits.** The result is this refund catalog, this dataset, and this judge. It depends on Groq and NVIDIA. Empty judge bodies remain visible as errors. Plan Quality and Plan Adherence can record 1.0 for an empty extracted plan without a judge call. The figures are not a ranking of models and not a production deployment.

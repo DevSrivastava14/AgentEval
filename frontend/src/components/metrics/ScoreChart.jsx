@@ -8,8 +8,11 @@ const fills = {
   metric_error: palette.vermilion,
 }
 
+const monoTick = { fill: palette.ink, fontSize: 12, fontFamily: "var(--font-mono)" }
+const nameTick = { fill: palette.ink, fontSize: 12, fontFamily: "var(--font-sans)" }
+
 function TipFrame({ children }) {
-  return <div className="border border-line bg-paper px-3 py-2 text-sm text-ink">{children}</div>
+  return <div className="rounded-instrument border border-line bg-paper px-3 py-2 text-sm text-ink">{children}</div>
 }
 
 function ScoreTip({ active, payload }) {
@@ -17,9 +20,9 @@ function ScoreTip({ active, payload }) {
   const point = payload[0].payload
   return (
     <TipFrame>
-      <p className="font-mono text-[11px] tracking-[0.12em] uppercase">Case {point.ordinal}</p>
-      <p className="mt-1 font-mono text-xs">{point.score === null ? "not plotted" : point.score}</p>
-      <p className="mt-1 text-ink/70">{point.state}</p>
+      <p className="font-mono text-xs tracking-[0.08em] text-ink/75 uppercase">Case {point.ordinal}</p>
+      <p className="mt-1 font-mono text-sm font-medium tabular-nums">{point.score === null ? "not plotted" : point.score}</p>
+      <p className="mt-1 text-ink/80">{point.state}</p>
     </TipFrame>
   )
 }
@@ -30,7 +33,7 @@ function MeanTip({ active, payload }) {
   return (
     <TipFrame>
       <p className="max-w-48 text-sm">{point.label}</p>
-      <p className="mt-1 font-mono text-xs">{point.value}</p>
+      <p className="mt-1 font-mono text-sm font-medium tabular-nums">{point.value}</p>
     </TipFrame>
   )
 }
@@ -50,8 +53,8 @@ function ScoreChart({ rows, threshold, label }) {
         <ResponsiveContainer width="100%" height="100%">
           <BarChart data={rows} margin={{ top: 12, right: 8, left: 0, bottom: 0 }}>
             <CartesianGrid stroke={palette.line} vertical={false} />
-            <XAxis dataKey="ordinal" stroke={palette.ink} tick={{ fill: palette.ink, fontSize: 11 }} />
-            <YAxis stroke={palette.ink} tick={{ fill: palette.ink, fontSize: 11 }} width={40} />
+            <XAxis dataKey="ordinal" stroke={palette.ink} tick={monoTick} />
+            <YAxis stroke={palette.ink} tick={monoTick} width={48} />
             <Tooltip content={<ScoreTip />} cursor={{ fill: "rgb(32 42 53 / 0.04)" }} />
             {typeof threshold === "number" ? (
               <ReferenceLine y={threshold} stroke={palette.vermilion} strokeDasharray="3 3" />
@@ -86,13 +89,13 @@ function MeanChart({ series, color }) {
       <ResponsiveContainer width="100%" height="100%">
         <BarChart data={series} layout="vertical" margin={{ top: 8, right: 16, left: 8, bottom: 0 }}>
           <CartesianGrid stroke={palette.line} horizontal={false} />
-          <XAxis type="number" stroke={palette.ink} tick={{ fill: palette.ink, fontSize: 11 }} />
+          <XAxis type="number" stroke={palette.ink} tick={monoTick} />
           <YAxis
             type="category"
             dataKey="label"
             stroke={palette.ink}
-            tick={{ fill: palette.ink, fontSize: 11 }}
-            width={196}
+            tick={nameTick}
+            width={208}
           />
           <Tooltip content={<MeanTip />} cursor={{ fill: "rgb(32 42 53 / 0.04)" }} />
           <Bar dataKey="value" fill={color} maxBarSize={16} />

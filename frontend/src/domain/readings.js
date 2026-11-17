@@ -238,6 +238,69 @@ export function metricSections(run) {
   }
 }
 
+const REPORT_METRICS = [...STAGE1_METRICS, ...STAGE2_METRICS]
+
+function caseRows(cases, readingFor) {
+  return cases.map((caseRecord) => ({
+    ordinal: caseRecord.ordinal,
+    record_id: caseRecord.record_id,
+    case_status: caseRecord.case_status,
+    ...readingFor(caseRecord),
+  }))
+}
+
+/**
+ * One ordered report for the seven metrics.
+ *
+ * A trace metric uses its Stage 1 object when that object is stored, and
+ * Stage 2 only when the Stage 1 object is absent. Argument Correctness, Tool
+ * Correctness, and Answer Correctness use Stage 2. A run with
+ * runner.remaining_only set to true leaves the four trace metrics not run
+ * and does not read a Stage 2 copy of those names. The two stored copies are
+ * never averaged.
+ *
+ * Returns seven rows of { name, aggregate, cases }. Each case carries the
+ * caseMetric() state and the chosen metric object.
+ */
+export function metricReport(run) {
+  const remainingOnly = run?.runner?.remaining_only === true
+  const cases = Array.isArray(run?.cases) ? run.cases : []
+  return REPORT_METRICS.map((name) => {
+    const trace = STAGE1_METRICS.includes(name)
+    if (trace && remainingOnly) {
+      return {
+        name,
+        aggregate: null,
+        cases: caseRows(cases, () => ({ state: "not_scored", metric: null })),
+      }
+    }
+    const field = trace ? "stage1_metrics" : "stage2_metrics"
+    const aggregateKey = trace ? "stage1" : "stage2"
+    return {
+      name,
+      aggregate: aggregateFor(run, name, aggregateKey),
+      cases: caseRows(cases, (caseRecord) => caseMetricForStage(caseRecord, name, field)),
+    }
+  })
+}
+
+export function reportTableRows(run) {
+  return metricReport(run).map((row) => row.aggregate ?? { name: row.name, stored: false })
+}
+
+export function caseVerdicts(run, ordinal) {
+  return metricReport(run).map((row) => {
+    const item = row.cases.find((entry) => entry.ordinal === ordinal)
+    return {
+      name: row.name,
+      slot: metricSlotStatus(row),
+      state: item?.state ?? "not_scored",
+      metric: item?.metric ?? null,
+      case_status: item?.case_status,
+    }
+  })
+}
+
 export function metricSlotStatus(section) {
   const recorded = section.cases.some((item) => item.metric)
   if (!recorded && section.aggregate == null) return "not_run"
@@ -308,6 +371,42 @@ function phaseTitle(phase) {
   if (phase === "stage1_capture") return "Run failure during stage 1 capture"
   if (phase === "persist") return "Run failure while saving"
   return "Run failure"
+}
+
+function selectedMetricField(caseRecord, name, metric) {
+  if (STAGE1_METRICS.includes(name)) {
+    const list = caseRecord.stage1_metrics
+    if (Array.isArray(list) && list.includes(metric)) return "stage1_metrics"
+  }
+  return "stage2_metrics"
+}
+
+function recordSelectedMetric(findings, caseRecord, name, reading) {
+  const metric = reading?.metric
+  if (!metric) return
+  const field = selectedMetricField(caseRecord, name, metric)
+  const ordinal = caseRecord.ordinal
+  if (typeof metric.error === "string" && metric.error) {
+    findings.push({
+      group: "metric_error",
+      case_ordinal: ordinal,
+      title: metric.name,
+      detail: metric.error,
+      source: `${field}.error`,
+      score: finiteOrNull(metric.score),
+    })
+    return
+  }
+  if (metric.success === false) {
+    findings.push({
+      group: "scored_fail",
+      case_ordinal: ordinal,
+      title: metric.name,
+      detail: scoredFailDetail(metric),
+      source: `${field}.success`,
+      score: finiteOrNull(metric.score),
+    })
+  }
 }
 
 function scoredFailDetail(metric) {
@@ -424,7 +523,8 @@ export function failureFindings(run) {
     })
   }
 
-  for (const caseRecord of run.cases) {
+  const report = metricReport(run)
+  run.cases.forEach((caseRecord, index) => {
     const ordinal = caseRecord.ordinal
     if (caseRecord.case_status === "not_run") {
       findings.push({
@@ -465,28 +565,8 @@ export function failureFindings(run) {
         source: "case.case_status",
       })
     }
-    for (const field of ["stage1_metrics", "stage2_metrics"]) {
-      for (const metric of caseRecord[field] || []) {
-        if (typeof metric.error === "string" && metric.error) {
-          findings.push({
-            group: "metric_error",
-            case_ordinal: ordinal,
-            title: metric.name,
-            detail: metric.error,
-            source: `${field}.error`,
-            score: finiteOrNull(metric.score),
-          })
-        } else if (metric.success === false) {
-          findings.push({
-            group: "scored_fail",
-            case_ordinal: ordinal,
-            title: metric.name,
-            detail: scoredFailDetail(metric),
-            source: `${field}.success`,
-            score: finiteOrNull(metric.score),
-          })
-        }
-      }
+    for (const row of report) {
+      recordSelectedMetric(findings, caseRecord, row.name, row.cases[index])
     }
     if (Array.isArray(caseRecord.tool_evidence)) {
       if (caseRecord.tool_evidence.length === 0 && SEALED_STATUSES.has(caseRecord.case_status)) {
@@ -498,11 +578,11 @@ export function failureFindings(run) {
           source: "case.tool_evidence",
         })
       }
-      caseRecord.tool_evidence.forEach((item, index) => {
-        const finding = toolFinding(item, ordinal, index)
+      caseRecord.tool_evidence.forEach((item, evidenceIndex) => {
+        const finding = toolFinding(item, ordinal, evidenceIndex)
         if (finding) findings.push(finding)
       })
     }
-  }
+  })
   return findings
 }

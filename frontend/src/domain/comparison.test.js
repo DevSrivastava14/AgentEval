@@ -91,12 +91,16 @@ function freeze(value) {
   return Object.freeze(value)
 }
 
-function row(result, stage, name, key) {
-  const metricComparison = result[stage].find((item) => item.name === name)
-  assert.ok(metricComparison, `${stage} ${name}`)
+function row(result, name, key) {
+  const metricComparison = result.metrics.find((item) => item.name === name)
+  assert.ok(metricComparison, name)
   const match = metricComparison.cases.find((item) => item.key === key)
   assert.ok(match, `${key} on ${name}`)
   return match
+}
+
+function traceMetrics(result) {
+  return result.metrics.filter((item) => STAGE1_METRICS.includes(item.name))
 }
 
 function toolPair(baselineMetric, candidateMetric, extras = {}) {
@@ -135,7 +139,7 @@ test("original-seven cases pair when ordinal and input match", () => {
   assert.equal(result.coverage.paired[0].key, "ordinal:0")
   assert.equal(result.coverage.baseline_only.length, 0)
   assert.equal(result.coverage.candidate_only.length, 0)
-  assert.equal(row(result, "stage2", "Tool Correctness", "ordinal:0").classification, "unchanged_passing")
+  assert.equal(row(result, "Tool Correctness", "ordinal:0").classification, "unchanged_passing")
 })
 
 test("the same original-seven ordinal does not pair when the input changes", () => {
@@ -147,7 +151,7 @@ test("the same original-seven ordinal does not pair when the input changes", () 
   assert.equal(result.coverage.paired.length, 0)
   assert.equal(result.coverage.baseline_only.length, 1)
   assert.equal(result.coverage.candidate_only.length, 1)
-  assert.equal(result.stage2.find((item) => item.name === "Tool Correctness").transitions.newly_failing, 0)
+  assert.equal(result.metrics.find((item) => item.name === "Tool Correctness").transitions.newly_failing, 0)
   assert.equal(result.cases.every((item) => item.classification === "coverage_difference"), true)
   assert.equal(result.compatibility, "partially_comparable")
 })
@@ -190,8 +194,8 @@ test("dataset v1 cases pair by record id when ordinals differ", () => {
   assert.equal(book.candidate.ordinal, 4)
   assert.equal(book.baseline.record_id, "row-a")
   assert.notEqual(book.baseline.record_id, result.coverage.paired[1].baseline.record_id)
-  assert.equal(row(result, "stage2", "Tool Correctness", "record:row-a").classification, "unchanged_passing")
-  assert.equal(row(result, "stage2", "Tool Correctness", "record:row-b").classification, "unchanged_failing")
+  assert.equal(row(result, "Tool Correctness", "record:row-a").classification, "unchanged_passing")
+  assert.equal(row(result, "Tool Correctness", "record:row-b").classification, "unchanged_failing")
 })
 
 test("original-seven and dataset v1 are incompatible and are not paired", () => {
@@ -214,7 +218,7 @@ test("original-seven and dataset v1 are incompatible and are not paired", () => 
   assert.ok(result.reasons.includes("dataset.id differs"))
   assert.ok(result.reasons.includes("dataset.version differs"))
   assert.equal(result.coverage.paired.length, 0)
-  assert.equal(result.stage2.every((item) => item.transitions.newly_failing === 0), true)
+  assert.equal(result.metrics.every((item) => item.transitions.newly_failing === 0), true)
   assert.match(result.coverage.note, /not regressions/)
 })
 
@@ -253,10 +257,10 @@ test("a shorter dataset v1 case list is coverage and not an extra regression", (
   assert.equal(result.coverage.candidate_only.length, 0)
   const unmatched = result.cases.find((item) => item.relationship === "baseline_only")
   assert.equal(unmatched.classification, "coverage_difference")
-  const tool = result.stage2.find((item) => item.name === "Tool Correctness")
+  const tool = result.metrics.find((item) => item.name === "Tool Correctness")
   assert.equal(tool.cases.length, 1)
   assert.equal(tool.transitions.newly_failing, 0)
-  assert.equal(row(result, "stage2", "Tool Correctness", "record:d6-01").classification, "unchanged_passing")
+  assert.equal(row(result, "Tool Correctness", "record:d6-01").classification, "unchanged_passing")
 })
 
 test("the same dataset id with a different version is not paired", () => {
@@ -303,7 +307,7 @@ test("a case present on only one side is a coverage difference", () => {
   assert.equal(result.coverage.baseline_only[0].input, "refund the pen")
   assert.equal(result.coverage.candidate_only[0].input, "refund the notebook")
   assert.equal(result.cases.filter((item) => item.classification === "coverage_difference").length, 2)
-  assert.equal(result.stage2.find((item) => item.name === "Tool Correctness").transitions.newly_failing, 0)
+  assert.equal(result.metrics.find((item) => item.name === "Tool Correctness").transitions.newly_failing, 0)
   assert.equal(result.compatibility, "partially_comparable")
   assert.match(result.coverage.note, /baseline lists 2 cases/)
   assert.match(result.coverage.note, /candidate lists 2 cases/)
@@ -312,7 +316,7 @@ test("a case present on only one side is a coverage difference", () => {
 
 test("true to false is newly failing", () => {
   const { result } = toolPair(metric("Tool Correctness", 1, true), metric("Tool Correctness", 0.25, false))
-  const match = row(result, "stage2", "Tool Correctness", "ordinal:0")
+  const match = row(result, "Tool Correctness", "ordinal:0")
   assert.equal(match.classification, "newly_failing")
   assert.equal(match.transition, "newly_failing")
   assert.equal(match.baseline.success, true)
@@ -321,36 +325,36 @@ test("true to false is newly failing", () => {
 
 test("false to true is newly passing", () => {
   const { result } = toolPair(metric("Tool Correctness", 0.25, false), metric("Tool Correctness", 1, true))
-  const match = row(result, "stage2", "Tool Correctness", "ordinal:0")
+  const match = row(result, "Tool Correctness", "ordinal:0")
   assert.equal(match.classification, "newly_passing")
   assert.equal(match.transition, "newly_passing")
 })
 
 test("true to true is unchanged passing", () => {
   const { result } = toolPair(metric("Tool Correctness", 1, true), metric("Tool Correctness", 1, true))
-  assert.equal(row(result, "stage2", "Tool Correctness", "ordinal:0").classification, "unchanged_passing")
+  assert.equal(row(result, "Tool Correctness", "ordinal:0").classification, "unchanged_passing")
 })
 
 test("false to false is unchanged failing", () => {
   const { result } = toolPair(metric("Tool Correctness", 0.25, false), metric("Tool Correctness", 0.2, false))
-  const match = row(result, "stage2", "Tool Correctness", "ordinal:0")
+  const match = row(result, "Tool Correctness", "ordinal:0")
   assert.equal(match.classification, "unchanged_failing")
   assert.equal(match.transition, "unchanged_failing")
 })
 
 test("score movement on an unchanged pass is not a regression", () => {
   const { result } = toolPair(metric("Tool Correctness", 1, true), metric("Tool Correctness", 0.5, true))
-  const match = row(result, "stage2", "Tool Correctness", "ordinal:0")
+  const match = row(result, "Tool Correctness", "ordinal:0")
   assert.equal(match.classification, "unchanged_passing")
   assert.equal(match.score_movement, -0.5)
   assert.equal(Object.hasOwn(match, "improvement"), false)
-  assert.equal(result.stage2.find((item) => item.name === "Tool Correctness").transitions.newly_failing, 0)
-  assert.equal(Object.hasOwn(result.stage2[0], "derived_mean"), false)
+  assert.equal(result.metrics.find((item) => item.name === "Tool Correctness").transitions.newly_failing, 0)
+  assert.equal(Object.hasOwn(result.metrics[0], "derived_mean"), false)
 })
 
 test("a score of zero with success false remains a failure", () => {
   const { result } = toolPair(metric("Tool Correctness", 0, false), metric("Tool Correctness", 0, false))
-  const match = row(result, "stage2", "Tool Correctness", "ordinal:0")
+  const match = row(result, "Tool Correctness", "ordinal:0")
   assert.equal(match.classification, "unchanged_failing")
   assert.equal(match.baseline.score, 0)
   assert.equal(match.candidate.score, 0)
@@ -363,7 +367,7 @@ test("a null score stays null and is not a pass or fail transition", () => {
     metric("Tool Correctness", null, false),
     metric("Tool Correctness", 0, false),
   )
-  const match = row(result, "stage2", "Tool Correctness", "ordinal:0")
+  const match = row(result, "Tool Correctness", "ordinal:0")
   assert.equal(match.baseline.score, null)
   assert.equal(match.baseline.state, "missing")
   assert.equal(match.classification, "insufficient_evidence")
@@ -373,7 +377,7 @@ test("a null score stays null and is not a pass or fail transition", () => {
 
 test("a missing verdict is insufficient evidence", () => {
   const { result } = toolPair(null, metric("Tool Correctness", 1, true))
-  const match = row(result, "stage2", "Tool Correctness", "ordinal:0")
+  const match = row(result, "Tool Correctness", "ordinal:0")
   assert.equal(match.baseline.state, "not_scored")
   assert.equal(match.baseline.score, null)
   assert.equal(match.classification, "insufficient_evidence")
@@ -387,13 +391,13 @@ test("an evaluation error does not become a pass or fail transition", () => {
     metric("Tool Correctness", 0, false, { error: "schema failed" }),
     metric("Tool Correctness", 1, true),
   )
-  const match = row(result, "stage2", "Tool Correctness", "ordinal:0")
+  const match = row(result, "Tool Correctness", "ordinal:0")
   assert.equal(match.classification, "evaluation_error")
   assert.equal(match.transition, null)
   assert.equal(match.baseline.state, "metric_error")
   assert.equal(match.baseline.error, "schema failed")
   assert.equal(match.baseline.score, 0)
-  assert.equal(result.stage2.find((item) => item.name === "Tool Correctness").transitions.newly_failing, 0)
+  assert.equal(result.metrics.find((item) => item.name === "Tool Correctness").transitions.newly_failing, 0)
 })
 
 test("success null with a numeric score is not a pass or fail transition", () => {
@@ -401,7 +405,7 @@ test("success null with a numeric score is not a pass or fail transition", () =>
     metric("Tool Correctness", 0.5, null),
     metric("Tool Correctness", 1, null),
   )
-  const match = row(result, "stage2", "Tool Correctness", "ordinal:0")
+  const match = row(result, "Tool Correctness", "ordinal:0")
   assert.equal(match.baseline.state, "scored")
   assert.equal(match.candidate.state, "scored")
   assert.equal(match.classification, "insufficient_evidence")
@@ -415,7 +419,7 @@ test("a not_run case is insufficient evidence and stays paired", () => {
     metric("Tool Correctness", 0, false),
     { baselineStatus: "not_run", candidateStatus: "not_run" },
   )
-  const match = row(result, "stage2", "Tool Correctness", "ordinal:0")
+  const match = row(result, "Tool Correctness", "ordinal:0")
   assert.equal(match.classification, "insufficient_evidence")
   assert.equal(result.coverage.paired.length, 1)
   assert.equal(result.coverage.baseline_only.length, 0)
@@ -424,24 +428,22 @@ test("a not_run case is insufficient evidence and stays paired", () => {
   assert.equal(result.cases[0].relationship, "paired")
 })
 
-test("stage 1 and stage 2 stay separate", () => {
+test("compareRuns returns the seven metrics once in report order", () => {
   const { result } = toolPair(metric("Tool Correctness", 1, true), metric("Tool Correctness", 0, false), {
     baselineStage1: [metric("Task Completion", 1, true)],
     candidateStage1: [metric("Task Completion", 1, true)],
   })
-  assert.deepEqual(
-    result.stage1.map((item) => item.name),
-    STAGE1_METRICS,
-  )
-  assert.deepEqual(
-    result.stage2.map((item) => item.name),
-    STAGE2_METRICS,
-  )
-  assert.equal(result.stage1.some((item) => STAGE2_METRICS.includes(item.name)), false)
-  assert.equal(result.stage2.some((item) => STAGE1_METRICS.includes(item.name)), false)
-  assert.equal(result.stage1.find((item) => item.name === "Task Completion").transitions.newly_failing, 0)
-  assert.equal(result.stage2.find((item) => item.name === "Tool Correctness").transitions.newly_failing, 1)
-  assert.equal(result.stage1.find((item) => item.name === "Task Completion").transitions.unchanged_passing, 1)
+  const names = result.metrics.map((item) => item.name)
+  assert.deepEqual(names, [...STAGE1_METRICS, ...STAGE2_METRICS])
+  assert.equal(new Set(names).size, 7)
+  assert.equal(Object.hasOwn(result, "stage1"), false)
+  assert.equal(Object.hasOwn(result, "stage2"), false)
+  assert.equal(result.metrics.find((item) => item.name === "Task Completion").transitions.newly_failing, 0)
+  assert.equal(result.metrics.find((item) => item.name === "Tool Correctness").transitions.newly_failing, 1)
+  assert.equal(result.metrics.find((item) => item.name === "Task Completion").transitions.unchanged_passing, 1)
+  assert.deepEqual(result.cases[0].metrics.map((item) => item.name), names)
+  assert.equal(Object.hasOwn(result.cases[0], "stage1"), false)
+  assert.equal(Object.hasOwn(result.cases[0], "stage2"), false)
   assert.equal(Object.hasOwn(result, "derived_mean"), false)
 })
 
@@ -463,7 +465,7 @@ test("a changed threshold is exposed and does not recompute success", () => {
     ],
   })
   const result = compareRuns(baseline, candidate)
-  const section = result.stage2.find((item) => item.name === "Tool Correctness")
+  const section = result.metrics.find((item) => item.name === "Tool Correctness")
   const match = section.cases[0]
   assert.equal(result.compatibility, "partially_comparable")
   assert.equal(section.threshold_changed, true)
@@ -489,7 +491,7 @@ test("prompt digest and model changes stay visible and the shared case is still 
   assert.ok(result.reasons.includes("agent.model differs"))
   assert.ok(result.reasons.includes("judge.model differs"))
   assert.equal(result.execution_differences.find((item) => item.field === "agent.model").candidate, "other-agent")
-  assert.equal(row(result, "stage2", "Tool Correctness", "ordinal:0").classification, "newly_failing")
+  assert.equal(row(result, "Tool Correctness", "ordinal:0").classification, "newly_failing")
 })
 
 test("remaining_only does not turn a missing stage 1 into a failure", () => {
@@ -503,40 +505,49 @@ test("remaining_only does not turn a missing stage 1 into a failure", () => {
   })
   const skippedStage1 = shell({
     runner: { entrypoint: "evaluations/eval_all.py", remaining_only: true },
-    cases: [goldenCase(0, "refund the book", { stage2: [metric("Tool Correctness", 0, false)] })],
+    cases: [goldenCase(0, "refund the book", {
+      stage2: [metric("Task Completion", 1, true), metric("Tool Correctness", 0, false)],
+    })],
   })
   const againstSkipped = compareRuns(failedStage1, skippedStage1)
-  const task = row(againstSkipped, "stage1", "Task Completion", "ordinal:0")
+  const task = row(againstSkipped, "Task Completion", "ordinal:0")
   assert.equal(task.classification, "insufficient_evidence")
   assert.equal(task.transition, null)
   assert.equal(task.candidate.score, null)
-  assert.equal(againstSkipped.stage1.every((item) => item.candidate_not_run), true)
-  assert.equal(againstSkipped.stage1.every((item) => item.transitions.newly_failing === 0), true)
-  assert.equal(row(againstSkipped, "stage2", "Tool Correctness", "ordinal:0").classification, "newly_failing")
+  assert.equal(task.score_movement, null)
+  assert.equal(traceMetrics(againstSkipped).every((item) => item.candidate_not_run), true)
+  assert.equal(traceMetrics(againstSkipped).every((item) => item.transitions.newly_failing === 0), true)
+  assert.equal(row(againstSkipped, "Tool Correctness", "ordinal:0").classification, "newly_failing")
 
   const bothSkipped = compareRuns(
     shell({
       runner: { entrypoint: "evaluations/eval_all.py", remaining_only: true },
-      cases: [goldenCase(0, "refund the book", { stage2: [metric("Tool Correctness", 1, true)] })],
+      cases: [goldenCase(0, "refund the book", {
+        stage2: [metric("Task Completion", 1, true), metric("Tool Correctness", 1, true)],
+      })],
     }),
     shell({
       runner: { entrypoint: "evaluations/eval_all.py", remaining_only: true },
-      cases: [goldenCase(0, "refund the book", { stage2: [metric("Tool Correctness", 0, false)] })],
+      cases: [goldenCase(0, "refund the book", {
+        stage2: [metric("Task Completion", 0, false), metric("Tool Correctness", 0, false)],
+      })],
     }),
   )
   assert.equal(bothSkipped.compatibility, "fully_comparable")
-  assert.equal(bothSkipped.stage1.every((item) => item.baseline_not_run && item.candidate_not_run), true)
-  assert.equal(bothSkipped.stage1.every((item) => item.transitions.newly_failing === 0), true)
-  assert.equal(bothSkipped.stage1.every((item) => item.transitions.unchanged_failing === 0), true)
-  assert.equal(row(bothSkipped, "stage2", "Tool Correctness", "ordinal:0").classification, "newly_failing")
+  assert.equal(traceMetrics(bothSkipped).every((item) => item.baseline_not_run && item.candidate_not_run), true)
+  assert.equal(traceMetrics(bothSkipped).every((item) => item.transitions.newly_failing === 0), true)
+  assert.equal(traceMetrics(bothSkipped).every((item) => item.transitions.unchanged_failing === 0), true)
+  assert.equal(row(bothSkipped, "Task Completion", "ordinal:0").classification, "insufficient_evidence")
+  assert.equal(row(bothSkipped, "Task Completion", "ordinal:0").score_movement, null)
+  assert.equal(row(bothSkipped, "Tool Correctness", "ordinal:0").classification, "newly_failing")
 })
 
 test("aggregate score indexes are not case comparisons", () => {
   const { result } = toolPair(metric("Tool Correctness", 1, true), metric("Tool Correctness", 1, true))
-  const match = row(result, "stage2", "Tool Correctness", "ordinal:0")
+  const match = row(result, "Tool Correctness", "ordinal:0")
   assert.equal(match.classification, "unchanged_passing")
   assert.equal(match.baseline.score, 1)
-  assert.equal(result.stage2.find((item) => item.name === "Tool Correctness").transitions.unchanged_failing, 0)
+  assert.equal(result.metrics.find((item) => item.name === "Tool Correctness").transitions.unchanged_failing, 0)
 })
 
 test("a dataset v1 input change stays paired and is not a pass or fail transition", () => {
@@ -559,7 +570,7 @@ test("a dataset v1 input change stays paired and is not a pass or fail transitio
     ],
   })
   const result = compareRuns(baseline, candidate)
-  const match = row(result, "stage2", "Tool Correctness", "record:row-a")
+  const match = row(result, "Tool Correctness", "record:row-a")
   assert.equal(result.coverage.paired.length, 1)
   assert.equal(result.coverage.paired[0].input_match, false)
   assert.equal(match.classification, "definition_changed")
@@ -581,8 +592,7 @@ const HISTORY_TOOL = [{ name: "get_user_purchase_history", arguments: { user: "u
 const REFUND_TOOL = [{ name: "issue_refund_ticket", arguments: { ticket: "A1" } }]
 
 function assertNoPassFail(result) {
-  for (const stage of ["stage1", "stage2"]) {
-    for (const metricComparison of result[stage]) {
+  for (const metricComparison of result.metrics) {
       assert.equal(metricComparison.transitions.newly_failing, 0)
       assert.equal(metricComparison.transitions.newly_passing, 0)
       assert.equal(metricComparison.transitions.unchanged_passing, 0)
@@ -592,7 +602,6 @@ function assertNoPassFail(result) {
         assert.equal(item.transition, null)
         assert.equal(item.score_movement, null)
       }
-    }
   }
 }
 
@@ -627,7 +636,7 @@ test("a dataset v1 expected_output change is definition_changed and keeps the st
       stage2: [metric("Tool Correctness", 0, false)],
     }),
   })
-  const match = row(result, "stage2", "Tool Correctness", "record:row-a")
+  const match = row(result, "Tool Correctness", "record:row-a")
   assert.equal(result.cases[0].classification, "definition_changed")
   assert.deepEqual(result.cases[0].changed_fields, ["expected_output"])
   assert.deepEqual(result.coverage.definition_changes[0].changed_fields, ["expected_output"])
@@ -655,7 +664,7 @@ test("a dataset v1 expected_tools change is definition_changed", () => {
       stage2: [metric("Tool Correctness", 0, false)],
     }),
   })
-  assert.deepEqual(row(result, "stage2", "Tool Correctness", "record:row-a").changed_fields, ["expected_tools"])
+  assert.deepEqual(row(result, "Tool Correctness", "record:row-a").changed_fields, ["expected_tools"])
   assert.deepEqual(result.coverage.definition_changes[0].changed_fields, ["expected_tools"])
   assert.equal(result.coverage.definition_changes[0].baseline.expected_tools[0].name, "get_user_purchase_history")
   assert.equal(result.coverage.definition_changes[0].candidate.expected_tools[0].name, "issue_refund_ticket")
@@ -680,7 +689,7 @@ test("an original-seven expected_output change stays paired and is not a regress
   assert.equal(result.coverage.paired.length, 1)
   assert.equal(result.coverage.baseline_only.length, 0)
   assert.deepEqual(result.cases[0].changed_fields, ["expected_output"])
-  assert.equal(row(result, "stage2", "Tool Correctness", "ordinal:0").score_movement, null)
+  assert.equal(row(result, "Tool Correctness", "ordinal:0").score_movement, null)
   assertNoPassFail(result)
 })
 
@@ -727,7 +736,7 @@ test("an original-seven input change at the same ordinal stays coverage and name
   assert.equal(result.coverage.definition_changes[0].relationship, "unpaired_ordinal")
   assert.deepEqual(result.coverage.definition_changes[0].changed_fields, ["input", "expected_output", "expected_tools"])
   assert.ok(result.reasons.includes("ordinal 2 definition changed: input, expected_output, expected_tools"))
-  assert.equal(result.stage2.every((item) => item.cases.length === 0), true)
+  assert.equal(result.metrics.every((item) => item.cases.length === 0), true)
   assertNoPassFail(result)
 })
 
@@ -735,7 +744,7 @@ test("identical configured thresholds with a missing verdict do not report a thr
   const missingCandidate = toolPair(metric("Tool Correctness", 1, true), null)
   const missingBaseline = toolPair(null, metric("Tool Correctness", 0, false))
   for (const { result } of [missingCandidate, missingBaseline]) {
-    const section = result.stage2.find((item) => item.name === "Tool Correctness")
+    const section = result.metrics.find((item) => item.name === "Tool Correctness")
     assert.equal(section.baseline_configuration_threshold, 0.5)
     assert.equal(section.candidate_configuration_threshold, 0.5)
     assert.equal(section.threshold_changed, false)
@@ -743,7 +752,7 @@ test("identical configured thresholds with a missing verdict do not report a thr
   const notRun = toolPair(metric("Tool Correctness", 1, true), metric("Tool Correctness", 0, false, { threshold: 0.9 }), {
     candidateStatus: "not_run",
   })
-  const section = notRun.result.stage2.find((item) => item.name === "Tool Correctness")
+  const section = notRun.result.metrics.find((item) => item.name === "Tool Correctness")
   assert.equal(section.threshold_changed, false)
   assert.equal(section.cases[0].classification, "insufficient_evidence")
   assert.equal(section.cases[0].transition, null)
@@ -763,7 +772,7 @@ test("a configured threshold change is still detected when one verdict is missin
     }),
     candidateCase: goldenCase(0, "refund the book"),
   })
-  const section = result.stage2.find((item) => item.name === "Tool Correctness")
+  const section = result.metrics.find((item) => item.name === "Tool Correctness")
   assert.equal(section.threshold_changed, true)
   assert.equal(section.baseline_configuration_threshold, 0.5)
   assert.equal(section.candidate_configuration_threshold, 0.9)
@@ -792,7 +801,7 @@ test("an unsupported dataset id is incompatible and is not paired", () => {
   assert.equal(result.coverage.paired.length, 0)
   assert.equal(result.coverage.definition_changes.length, 0)
   assert.deepEqual(result.reasons, ['dataset.id "custom-dataset" is unsupported'])
-  assert.equal(result.stage2.every((item) => item.transitions.newly_failing === 0), true)
+  assert.equal(result.metrics.every((item) => item.transitions.newly_failing === 0), true)
 
   const mixed = compareRuns(
     shell({ cases: [goldenCase(0, "refund the book", { stage2: [metric("Tool Correctness", 1, true)] })] }),
@@ -821,8 +830,102 @@ test("comparison leaves both run objects unchanged", () => {
   const baselineBefore = JSON.parse(JSON.stringify(baseline))
   const candidateBefore = JSON.parse(JSON.stringify(candidate))
   const result = compareRuns(baseline, candidate)
-  result.stage2[1].cases[0].candidate.score = 99
+  result.metrics.find((item) => item.name === "Tool Correctness").cases[0].candidate.score = 99
   assert.deepEqual(baseline, baselineBefore)
   assert.deepEqual(candidate, candidateBefore)
   assert.equal(candidate.cases[0].stage2_metrics[0].score, 0)
+})
+
+test("a trace metric keeps the stage 1 verdict when the stage 2 copy differs", () => {
+  const result = compareRuns(
+    shell({
+      cases: [goldenCase(0, "refund the book", {
+        stage1: [metric("Task Completion", 0.2, false)],
+        stage2: [metric("Task Completion", 0.9, true), metric("Tool Correctness", 1, true)],
+      })],
+    }),
+    shell({
+      cases: [goldenCase(0, "refund the book", {
+        stage1: [metric("Task Completion", 0.4, false)],
+        stage2: [metric("Task Completion", 1, true), metric("Tool Correctness", 1, true)],
+      })],
+    }),
+  )
+  const task = row(result, "Task Completion", "ordinal:0")
+  assert.equal(task.classification, "unchanged_failing")
+  assert.equal(task.baseline.score, 0.2)
+  assert.equal(task.candidate.score, 0.4)
+  assert.equal(task.baseline.success, false)
+  assert.equal(task.score_movement, 0.2)
+  assert.equal(row(result, "Tool Correctness", "ordinal:0").classification, "unchanged_passing")
+})
+
+test("a trace metric uses stage 2 when the stage 1 object is absent", () => {
+  const result = compareRuns(
+    shell({
+      cases: [goldenCase(0, "refund the book", {
+        stage2: [metric("Task Completion", 0.2, false)],
+      })],
+    }),
+    shell({
+      cases: [goldenCase(0, "refund the book", {
+        stage2: [metric("Task Completion", 0.9, true)],
+      })],
+    }),
+  )
+  const task = row(result, "Task Completion", "ordinal:0")
+  assert.equal(task.classification, "newly_passing")
+  assert.equal(task.baseline.score, 0.2)
+  assert.equal(task.candidate.score, 0.9)
+  assert.equal(result.metrics.find((item) => item.name === "Step Efficiency").baseline_not_run, true)
+  assert.equal(result.metrics.find((item) => item.name === "Step Efficiency").transitions.newly_failing, 0)
+})
+
+test("outcome metrics use stage 2 and ignore a stage 1 copy", () => {
+  const result = compareRuns(
+    shell({
+      cases: [goldenCase(0, "refund the book", {
+        stage1: [
+          metric("Argument Correctness", 0.1, false),
+          metric("Tool Correctness", 0, false),
+          metric("Answer Correctness [GEval]", 0, false),
+        ],
+        stage2: [
+          metric("Argument Correctness", 0.75, true),
+          metric("Tool Correctness", 1, true),
+          metric("Answer Correctness [GEval]", 0.8, true),
+        ],
+      })],
+    }),
+    shell({
+      cases: [goldenCase(0, "refund the book", {
+        stage1: [metric("Argument Correctness", 0, false)],
+        stage2: [
+          metric("Argument Correctness", 0.75, true),
+          metric("Tool Correctness", 1, true),
+          metric("Answer Correctness [GEval]", 0.8, true),
+        ],
+      })],
+    }),
+  )
+  const argument = row(result, "Argument Correctness", "ordinal:0")
+  assert.equal(argument.classification, "unchanged_passing")
+  assert.equal(argument.baseline.score, 0.75)
+  assert.equal(row(result, "Tool Correctness", "ordinal:0").baseline.score, 1)
+  assert.equal(row(result, "Answer Correctness [GEval]", "ordinal:0").baseline.score, 0.8)
+  assert.equal(row(result, "Answer Correctness [GEval]", "ordinal:0").classification, "unchanged_passing")
+})
+
+test("an evaluation error with a null score has no numeric movement", () => {
+  const { result } = toolPair(
+    metric("Tool Correctness", null, false, { error: "empty schema" }),
+    metric("Tool Correctness", 1, true),
+  )
+  const match = row(result, "Tool Correctness", "ordinal:0")
+  assert.equal(match.classification, "evaluation_error")
+  assert.equal(match.baseline.state, "metric_error")
+  assert.equal(match.baseline.score, null)
+  assert.equal(match.score_movement, null)
+  assert.equal(match.transition, null)
+  assert.equal(result.metrics.find((item) => item.name === "Tool Correctness").transitions.newly_failing, 0)
 })

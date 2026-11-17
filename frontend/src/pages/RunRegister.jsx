@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom"
 import { getRun, listRuns } from "@/api/client"
 import { useApi } from "@/api/useApi"
+import { DataTable, DataTableColumn, DataTableHead } from "@/components/ui/DataTable"
 import { EmptyNote, ErrorNote, LoadingNote } from "@/components/ui/Notice"
 import { StatusMark } from "@/components/ui/StatusMark"
 import { historyRow, loadHistory } from "@/domain/readings"
@@ -32,20 +33,17 @@ function RunRegister() {
 function HistoryTable({ runs }) {
   const rows = runs.map(historyRow)
   return (
-    <div className="overflow-x-auto border-t border-line" tabIndex={0} aria-label="Run history">
-      <table className="w-full min-w-[64rem] border-collapse text-left">
-        <thead>
-          <tr className="font-mono text-[11px] tracking-[0.14em] text-ink/60 uppercase">
-            <th scope="col" className="py-3 pr-4 font-medium">Created</th>
-            <th scope="col" className="py-3 pr-4 font-medium">Status</th>
-            <th scope="col" className="py-3 pr-4 font-medium">Dataset</th>
-            <th scope="col" className="py-3 pr-4 font-medium">Agent</th>
-            <th scope="col" className="py-3 pr-4 font-medium">Judge</th>
-            <th scope="col" className="py-3 pr-4 font-medium">Duration</th>
-            <th scope="col" className="py-3 font-medium">Run</th>
-          </tr>
-        </thead>
-        <tbody>
+    <DataTable label="Run history" minWidth="64rem">
+      <DataTableHead>
+        <DataTableColumn>Created</DataTableColumn>
+        <DataTableColumn>Status</DataTableColumn>
+        <DataTableColumn>Dataset</DataTableColumn>
+        <DataTableColumn>Agent</DataTableColumn>
+        <DataTableColumn>Judge</DataTableColumn>
+        <DataTableColumn align="right">Duration</DataTableColumn>
+        <DataTableColumn flush>Run</DataTableColumn>
+      </DataTableHead>
+      <tbody>
           {rows.map((row) => (
             <tr key={row.run_id} className="border-t border-line align-top">
               <td className="py-3 pr-4 font-mono text-xs">{row.created_at}</td>
@@ -64,7 +62,7 @@ function HistoryTable({ runs }) {
                 {row.judge_model}
                 <span className="mt-1 block font-mono text-[11px] text-ink/55">{row.judge_provider}</span>
               </td>
-              <td className="py-3 pr-4 font-mono text-xs">
+              <td className="py-3 pr-4 text-right font-mono text-xs tabular-nums">
                 {row.total_seconds === null ? "null" : `${row.total_seconds} s`}
               </td>
               <td className="py-3 font-mono text-xs">
@@ -72,9 +70,8 @@ function HistoryTable({ runs }) {
               </td>
             </tr>
           ))}
-        </tbody>
-      </table>
-    </div>
+      </tbody>
+    </DataTable>
   )
 }
 

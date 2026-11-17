@@ -28,11 +28,6 @@ export const DEFINITION_FIELD_LABELS = {
   expected_tools: "Expected tools",
 }
 
-export const STAGE_SECTIONS = [
-  { key: "stage1", title: "Stage 1", text: "Task Completion, Step Efficiency, Plan Quality, and Plan Adherence." },
-  { key: "stage2", title: "Stage 2", text: "Argument Correctness, Tool Correctness, and Answer Correctness [GEval]." },
-]
-
 const DIFFERENCE_LABELS = {
   "prompt.sha256": "Prompt digest",
   "agent.provider": "Agent provider",

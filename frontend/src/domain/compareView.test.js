@@ -124,10 +124,19 @@ test("two different runs can be compared and the same run cannot", async () => {
   const loaded = await loadComparison(client, selection.baselineId, selection.candidateId)
   assert.deepEqual(calls, ["baseline-run", "candidate-run"])
   assert.equal(loaded.comparison.compatibility, "fully_comparable")
-  assert.equal(loaded.comparison.stage1.length, 4)
-  assert.equal(loaded.comparison.stage2.length, 3)
-  assert.deepEqual(loaded.comparison.stage1.map((item) => item.name).some((name) => name === "Tool Correctness"), false)
-  assert.equal(loaded.comparison.stage2[1].cases[0].classification, "newly_failing")
+  assert.deepEqual(
+    loaded.comparison.metrics.map((item) => item.name),
+    [
+      "Task Completion",
+      "Step Efficiency",
+      "Plan Quality",
+      "Plan Adherence",
+      "Argument Correctness",
+      "Tool Correctness",
+      "Answer Correctness [GEval]",
+    ],
+  )
+  assert.equal(loaded.comparison.metrics.find((item) => item.name === "Tool Correctness").cases[0].classification, "newly_failing")
 
   const duplicate = resolveSelection(runs, "baseline-run", "baseline-run")
   assert.equal(duplicate.ready, false)
@@ -155,7 +164,7 @@ test("incompatible runs do not expose paired regressions", () => {
   assert.equal(comparison.compatibility, "incompatible")
   assert.equal(showPairedResults(comparison), false)
   assert.equal(comparison.coverage.paired.length, 0)
-  assert.equal(comparison.stage2.every((item) => item.transitions.newly_failing === 0), true)
+  assert.equal(comparison.metrics.every((item) => item.transitions.newly_failing === 0), true)
   assert.equal(comparison.cases.every((item) => item.classification === "coverage_difference"), true)
   assert.equal(regressionLabel("coverage_difference"), null)
 })
@@ -165,7 +174,7 @@ test("a changed definition is named and is not a regression", () => {
     tinyRun("baseline-run", { datasetId: "agenteval-dataset-v1" }),
     tinyRun("candidate-run", { datasetId: "agenteval-dataset-v1", expected_output: "reject the refund", success: false, score: 0 }),
   )
-  const row = comparison.stage2[1].cases[0]
+  const row = comparison.metrics.find((item) => item.name === "Tool Correctness").cases[0]
   assert.equal(row.classification, "definition_changed")
   assert.equal(classLabel(row.classification), "Definition changed")
   assert.equal(regressionLabel(row.classification), null)
@@ -178,7 +187,7 @@ test("a missing score stays null and a real zero stays zero", () => {
     tinyRun("baseline-run", { score: null, success: null }),
     tinyRun("candidate-run", { score: 0, success: false }),
   )
-  const row = comparison.stage2[1].cases[0]
+  const row = comparison.metrics.find((item) => item.name === "Tool Correctness").cases[0]
   assert.equal(row.baseline.score, null)
   assert.equal(row.candidate.score, 0)
   assert.equal(row.score_movement, null)
