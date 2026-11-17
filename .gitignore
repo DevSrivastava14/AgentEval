@@ -26,3 +26,6 @@ evaluation_runs/
 # Observatory frontend build output
 frontend/node_modules/
 frontend/dist/
+
+# Local agent context. Kept on disk and excluded from the public repository.
+AGENTEVAL_PROGRESS.md

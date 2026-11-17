@@ -127,7 +127,7 @@ frontend/               React Observatory
 portfolio/screenshots/  Local captures of the Full run in the Observatory
 ```
 
-There is no `docs/` directory. Methodology notes remain at the repository root (`DAY2_METRIC_REFERENCE.md` through `DAY7_TOOL_EVALUATION.md`, `AGENTEVAL_PROGRESS.md`, and `AGENTEVALS_PROJECT_DETAILS.md`). `src/refund_system_evaluation_project/` is the package entry named in `pyproject.toml`. It is not the agent and not the evaluator.
+There is no `docs/` directory. `src/refund_system_evaluation_project/` is the package entry named in `pyproject.toml`. It is not the agent and not the evaluator.
 
 Saved runs, `.env`, virtualenvs, `frontend/node_modules/`, and `frontend/dist/` are local.
 
@@ -268,7 +268,7 @@ Plan Quality and Plan Adherence can take DeepEval's empty-plan branch and record
 
 Tool Correctness and the formatted answer do not receive tool outputs. Argument Correctness judges arguments, not tool results. The offline tool-policy checker is not part of `evaluate()`.
 
-Five refund-policy questions remain open in the engineering notes, including mixed-item explanations and whether a missing username must precede every tool call. `AGENTEVAL_PROGRESS.md` is the record of those decisions.
+Five refund-policy questions remain open, including mixed-item explanations and whether a missing username must precede every tool call.
 
 ## Portfolio walkthrough
 
